@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="Ember is a modern dating and casual connection web app with opposite-gender matching, premium messaging plans, voice notes, photo sharing, and read receipts." />
+  <title>Ember — Meet Someone Tonight</title>
+  <meta name="theme-color" content="#ff4d6d" />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <!-- Auth Gate Overlay -->
+  <div id="auth-screen" class="auth-screen" role="dialog" aria-modal="true" aria-labelledby="auth-heading">
+    <div class="auth-card">
+      <div class="brand-mark large" aria-hidden="true">
+        <svg viewBox="0 0 28 28" width="38" height="38" fill="none">
+          <path d="M14 2.5C14 2.5 19.5 7.5 19.5 12.8C19.5 14.3 19 15.6 18.2 16.7C19.4 15.6 20.4 14 20.7 12.2C22.4 14 23.5 16.4 23.5 18.9C23.5 23.4 19.3 26.5 14 26.5C8.7 26.5 4.5 23.4 4.5 18.9C4.5 14.5 7.8 11.4 10.2 8.7C12.3 6.3 13.7 4 14 2.5Z" fill="url(#emberAuthGrad)" />
+          <path d="M14.2 13.5C14.2 13.5 17 16.2 17 19.2C17 21.1 15.7 22.5 14 22.5C12.3 22.5 11 21.1 11 19.2C11 16.8 13.2 15.3 14.2 13.5Z" fill="#FFF3EE" fill-opacity="0.92" />
+          <defs>
+            <linearGradient id="emberAuthGrad" x1="4.5" y1="2.5" x2="23.5" y2="26.5" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#FF7A59" />
+              <stop offset="0.55" stop-color="#FF4D6D" />
+              <stop offset="1" stop-color="#C9184A" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <h1 id="auth-heading" class="auth-title">Welcome to Ember</h1>
+      <p class="auth-sub">Adults 18+ only. Men match with women &amp; women match with men. Everyone is welcome regardless of background.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="Account access mode">
+        <button type="button" class="auth-tab active" data-auth-tab="login" role="tab" aria-selected="true">Log In</button>
+        <button type="button" class="auth-tab" data-auth-tab="signup" role="tab" aria-selected="false">Sign Up</button>
+      </div>
+
+      <p id="auth-error" class="auth-error" role="alert" hidden></p>
+
+      <!-- Login Form -->
+      <form id="login-form" class="auth-form">
+        <div class="field">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Log In</button>
+        <button type="button" class="link-btn" id="open-forgot-btn">Forgot password?</button>
+      </form>
+
+      <!-- Forgot Password Form -->
+      <form id="forgot-form" class="auth-form" hidden>
+        <div class="field">
+          <label for="forgot-email">Account email</label>
+          <input type="email" id="forgot-email" placeholder="you@example.com" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Get Reset Code</button>
+        <div id="reset-code-stage" hidden>
+          <p class="tiny-note" id="reset-demo-code" style="margin:6px 0;"></p>
+          <div class="field">
+            <label for="reset-code-input">Reset code</label>
+            <input type="text" id="reset-code-input" placeholder="6-char code" />
+          </div>
+          <div class="field" style="margin-top:8px;">
+            <label for="reset-new-password">New password (min 6 chars)</label>
+            <input type="password" id="reset-new-password" minlength="6" />
+          </div>
+          <button type="button" class="btn btn-secondary btn-block" id="reset-confirm-btn" style="margin-top:10px;">Set New Password</button>
+        </div>
+        <button type="button" class="link-btn" id="back-login-btn">&larr; Back to Log In</button>
+      </form>
+
+      <!-- Signup Form -->
+      <form id="signup-form" class="auth-form" hidden>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="signup-name">First name</label>
+            <input type="text" id="signup-name" maxlength="30" required />
+          </div>
+          <div class="field">
+            <label for="signup-age">Age (18+)</label>
+            <input type="number" id="signup-age" min="18" max="99" value="25" required />
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">I am</span>
+          <div class="gender-picker" role="radiogroup" aria-label="Select your gender">
+            <button type="button" class="gender-btn active" data-signup-gender="man" role="radio" aria-checked="true">Male (see Women)</button>
+            <button type="button" class="gender-btn" data-signup-gender="woman" role="radio" aria-checked="false">Female (see Men)</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="signup-email">Email</label>
+          <input type="email" id="signup-email" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+        <div class="field">
+          <label for="signup-password">Password (min 6 chars)</label>
+          <input type="password" id="signup-password" minlength="6" placeholder="Create password" required autocomplete="new-password" />
+        </div>
+        <label class="toggle-row age-check">
+          <span>I confirm I am 18+ and agree to respectful conduct</span>
+          <input type="checkbox" id="signup-age-confirm" required />
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Create Account</button>
+      </form>
+
+      <div class="auth-divider"><span>or try instant demo</span></div>
+      <div class="demo-btn-row">
+        <button type="button" class="btn btn-secondary" id="demo-male-btn">Demo as Male</button>
+        <button type="button" class="btn btn-secondary" id="demo-female-btn">Demo as Female</button>
+      </div>
+      <p class="tiny-note" style="margin-top:10px;">
+        Demo: <code>male@ember.demo</code> / <code>female@ember.demo</code> (<code>password123</code>) &middot;
+        <a href="legal.html#terms" class="inline-link">Terms</a> &middot;
+        <a href="legal.html#privacy" class="inline-link">Privacy</a> &middot;
+        <a href="admin.html" class="inline-link">Admin</a>
+      </p>
+    </div>
+  </div>
+
+  <div class="app-shell" id="app-shell" hidden>
+    <!-- Top Header -->
+    <header class="top-bar" role="banner">
+      <div class="brand" aria-label="Ember Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <path d="M14 2.5C14 2.5 19.5 7.5 19.5 12.8C19.5 14.3 19 15.6 18.2 16.7C19.4 15.6 20.4 14 20.7 12.2C22.4 14 23.5 16.4 23.5 18.9C23.5 23.4 19.3 26.5 14 26.5C8.7 26.5 4.5 23.4 4.5 18.9C4.5 14.5 7.8 11.4 10.2 8.7C12.3 6.3 13.7 4 14 2.5Z" fill="url(#emberGrad)" />
+            <path d="M14.2 13.5C14.2 13.5 17 16.2 17 19.2C17 21.1 15.7 22.5 14 22.5C12.3 22.5 11 21.1 11 19.2C11 16.8 13.2 15.3 14.2 13.5Z" fill="#FFF3EE" fill-opacity="0.92" />
+            <defs>
+              <linearGradient id="emberGrad" x1="4.5" y1="2.5" x2="23.5" y2="26.5" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FF7A59" />
+                <stop offset="0.55" stop-color="#FF4D6D" />
+                <stop offset="1" stop-color="#C9184A" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-name">ember</span>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="boost-pill" id="header-boost-btn" aria-label="Boost your profile for 30 minutes" title="Boost profile">
+          <span aria-hidden="true">&#9889;</span>
+          <span id="header-boost-label">Boost</span>
+        </button>
+        <button type="button" class="plan-pill" id="header-plan-btn" aria-label="View Ember Plus plans">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+            <path d="M5 16L3 6l5.5 4L12 4l3.5 6L21 6l-2 10H5zm0 2h14v2H5v-2z"/>
+          </svg>
+          <span id="header-plan-label">Plus</span>
+        </button>
+        <button type="button" class="icon-pill" id="open-filters-btn" aria-label="Open discovery filters" title="Filters">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="6" x2="20" y2="6"></line>
+            <line x1="4" y1="12" x2="20" y2="12"></line>
+            <line x1="4" y1="18" x2="20" y2="18"></line>
+            <circle cx="9" cy="6" r="2" fill="#121318"></circle>
+            <circle cx="15" cy="12" r="2" fill="#121318"></circle>
+            <circle cx="10" cy="18" r="2" fill="#121318"></circle>
+          </svg>
+          <span class="filter-count-dot" id="filter-badge" hidden></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Sidebar -->
+    <aside class="desktop-rail" aria-label="Account summary and shortcuts">
+      <div class="rail-card">
+        <p class="rail-kicker" id="rail-mode-pill">Male Account &middot; Women Only</p>
+        <h2 class="rail-title">Meet people who match your vibe.</h2>
+        <p class="rail-copy">
+          Real backend persistence with opposite-gender matching, 3 free chats before Ember Plus, voice notes, photo sharing, and read receipts.
+        </p>
+        <div class="rail-stats" aria-live="polite">
+          <div class="stat-box">
+            <strong id="stat-remaining">0</strong>
+            <span>Nearby</span>
+          </div>
+          <div class="stat-box">
+            <strong id="stat-likes">0</strong>
+            <span>Likes You</span>
+          </div>
+          <div class="stat-box">
+            <strong id="stat-matches">0</strong>
+            <span>Matches</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="rail-card shortcuts-card">
+        <h2 class="rail-subtitle">Keyboard shortcuts</h2>
+        <ul class="shortcut-list">
+          <li><kbd>&larr;</kbd> <span>Pass</span></li>
+          <li><kbd>&rarr;</kbd> <span>Like</span></li>
+          <li><kbd>&uarr;</kbd> <span>Super Like</span></li>
+          <li><kbd>Z</kbd> <span>Undo last swipe</span></li>
+          <li><kbd>Space</kbd> <span>View full profile</span></li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Main View Stage -->
+    <main id="main-content" class="view-stage" tabindex="-1">
+      <div id="sr-announcer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+      <!-- Discover View -->
+      <section id="view-discover" class="view active" aria-label="Discover profiles">
+        <div class="card-stack-wrap">
+          <div id="card-stack" class="card-stack" aria-label="Profile card stack"></div>
+
+          <div id="empty-stack" class="empty-state" hidden>
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M9.5 9.5h.01M14.5 9.5h.01"></path>
+                <path d="M8.5 15c1 1.2 2.2 1.8 3.5 1.8s2.5-.6 3.5-1.8" stroke-linecap="round"></path>
+              </svg>
+            </div>
+            <h2>You&rsquo;re all caught up</h2>
+            <p id="empty-stack-reason">No more profiles match your current filters right now.</p>
+            <div class="empty-actions">
+              <button type="button" class="btn btn-primary" id="btn-expand-filters">Adjust Filters</button>
+              <button type="button" class="btn btn-ghost" id="btn-reset-swipes">Reset Stack</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-bar" role="group" aria-label="Profile actions">
+          <button type="button" class="action-btn btn-undo" id="action-undo" aria-label="Undo last swipe" title="Undo (Z)">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10h11a5 5 0 0 1 0 10h-2"></path>
+              <polyline points="7 6 3 10 7 14"></polyline>
+            </svg>
+          </button>
+
+          <button type="button" class="action-btn btn-pass" id="action-pass" aria-label="Pass" title="Pass (Left Arrow)">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+
+          <button type="button" class="action-btn btn-super" id="action-super" aria-label="Super Like" title="Super Like (Up Arrow)">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor">
+              <path d="M12 2.2l2.9 6.1 6.7.9-4.9 4.7 1.2 6.7L12 17.4 6.1 20.6l1.2-6.7-4.9-4.7 6.7-.9L12 2.2z" />
+            </svg>
+          </button>
+
+          <button type="button" class="action-btn btn-like" id="action-like" aria-label="Like" title="Like (Right Arrow)">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+            </svg>
+          </button>
+
+          <button type="button" class="action-btn btn-info" id="action-info" aria-label="Open full profile details" title="Details (Space)">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <circle cx="12" cy="8.5" r="0.6" fill="currentColor"></circle>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Likes View -->
+      <section id="view-likes" class="view" aria-label="People who like you" hidden>
+        <div class="view-header">
+          <div>
+            <h2 class="view-title">Likes You</h2>
+            <p class="view-subtitle" id="likes-subtitle">People who already liked your profile</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="likes-unlock-btn" hidden>Unlock All</button>
+        </div>
+        <div id="likes-grid" class="likes-grid"></div>
+      </section>
+
+      <!-- Matches & Chat View -->
+      <section id="view-matches" class="view" aria-label="Matches and messages" hidden>
+        <div id="matches-list-panel" class="matches-list-panel">
+          <div class="view-header">
+            <div>
+              <h2 class="view-title">Matches</h2>
+              <p class="view-subtitle">Tap a match to start chatting</p>
+            </div>
+            <button type="button" class="quota-pill" id="matches-quota-btn" aria-label="Message limit status">0 / 3 free chats</button>
+          </div>
+
+          <div class="matches-strip-wrap">
+            <h3 class="section-label">New Matches</h3>
+            <div id="new-matches-strip" class="new-matches-strip"></div>
+          </div>
+
+          <div class="threads-wrap">
+            <h3 class="section-label">Messages</h3>
+            <div id="chat-threads" class="chat-threads"></div>
+          </div>
+        </div>
+
+        <!-- Active Conversation Panel -->
+        <div id="chat-panel" class="chat-panel" hidden>
+          <div class="chat-header">
+            <button type="button" class="icon-btn" id="chat-back-btn" aria-label="Back to matches list">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="chat-peer-btn" id="chat-peer-info-btn" aria-label="View match profile">
+              <img id="chat-peer-avatar" src="" alt="" class="chat-peer-avatar" />
+              <div class="chat-peer-meta">
+                <strong id="chat-peer-name">Name</strong>
+                <span id="chat-peer-status">Active now</span>
+              </div>
+            </button>
+            <button type="button" class="icon-btn" id="chat-safety-btn" aria-label="Safety options" title="Safety options">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+          <div id="chat-typing" class="typing-indicator" hidden>Typing&hellip;</div>
+
+          <div id="icebreakers-row" class="icebreakers-row" aria-label="Suggested openers"></div>
+
+          <div id="chat-paywall-bar" class="chat-paywall-bar" hidden>
+            <div class="paywall-bar-copy">
+              <strong>Free limit reached (3/3 people)</strong>
+              <span>Upgrade to Ember Plus to message unlimited matches.</span>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="chat-unlock-btn">Upgrade</button>
+          </div>
+
+          <!-- Voice recording bar -->
+          <div id="voice-record-bar" class="voice-record-bar" hidden>
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="voice-timer">Recording 0:00</span>
+            <div class="rec-actions">
+              <button type="button" class="btn btn-ghost btn-sm" id="voice-cancel-btn">Cancel</button>
+              <button type="button" class="btn btn-primary btn-sm" id="voice-send-btn">Send Voice</button>
+            </div>
+          </div>
+
+          <form id="chat-form" class="chat-composer" autocomplete="off">
+            <input type="file" id="chat-photo-input" accept="image/*" hidden />
+            <button type="button" class="composer-tool-btn" id="chat-photo-btn" aria-label="Send a photo" title="Send photo">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="3" ry="3"></rect>
+                <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                <polyline points="21 15 16 10 5 21"></polyline>
+              </svg>
+            </button>
+            <button type="button" class="composer-tool-btn" id="chat-voice-btn" aria-label="Record a voice note" title="Voice note">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
+            <label for="chat-input" class="sr-only">Write a message</label>
+            <input type="text" id="chat-input" placeholder="Say something playful..." maxlength="600" />
+            <button type="submit" class="send-btn" id="chat-send-btn" aria-label="Send message">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Profile & Settings View -->
+      <section id="view-profile" class="view" aria-label="Your profile and settings" hidden>
+        <div class="profile-page">
+          <div class="my-profile-hero">
+            <div class="my-avatar-wrap">
+              <img id="my-avatar-img" class="my-avatar-img" alt="Your profile photo" hidden />
+              <div class="my-avatar-badge" id="my-avatar-initials" aria-hidden="true">Y</div>
+              <input type="file" id="my-photo-input" accept="image/*" hidden />
+              <button type="button" class="avatar-upload-btn" id="my-photo-upload-btn" aria-label="Upload profile photo" title="Upload photo">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                  <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+              </button>
+            </div>
+            <div class="hero-text">
+              <h2 id="my-profile-heading">You, 26</h2>
+              <p id="my-profile-subheading">Downtown &middot; Male &middot; Sees Women</p>
+              <p class="hero-email" id="my-profile-email"></p>
+            </div>
+          </div>
+
+          <div class="settings-card plan-card" id="profile-plan-card">
+            <div class="plan-card-top">
+              <div>
+                <h3 class="card-heading" id="profile-plan-title">Free Plan</h3>
+                <p class="muted-text" id="profile-plan-desc">Send messages to up to 3 people for free.</p>
+              </div>
+              <span class="plan-status-badge" id="profile-plan-badge">Free</span>
+            </div>
+            <div class="quota-meter" id="profile-quota-meter">
+              <div class="quota-meter-track">
+                <div class="quota-meter-fill" id="profile-quota-fill" style="width:0%"></div>
+              </div>
+              <span class="quota-meter-label" id="profile-quota-label">0 of 3 free chats used</span>
+            </div>
+            <div class="field-actions">
+              <button type="button" class="btn btn-primary" id="profile-upgrade-btn">Upgrade to Ember Plus</button>
+              <button type="button" class="btn btn-ghost" id="profile-cancel-plan-btn" hidden>Cancel Plan</button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <div class="plan-card-top">
+              <h3 class="card-heading">My Photos (up to 4)</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="add-gallery-photo-btn">+ Add Photo</button>
+            </div>
+            <input type="file" id="gallery-photo-input" accept="image/*" hidden />
+            <div id="my-photos-grid" class="my-photos-grid"></div>
+          </div>
+
+          <form id="my-profile-form" class="settings-card">
+            <h3 class="card-heading">Your Profile</h3>
+            <div class="form-row-2">
+              <div class="field">
+                <label for="me-name">First name</label>
+                <input type="text" id="me-name" maxlength="30" required />
+              </div>
+              <div class="field">
+                <label for="me-age">Age (18+)</label>
+                <input type="number" id="me-age" min="18" max="99" required />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="me-gender">Account gender (auto-matches opposite)</label>
+                <select id="me-gender">
+                  <option value="man">Male (shows Women only)</option>
+                  <option value="woman">Female (shows Men only)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="me-intent">Looking for</label>
+                <select id="me-intent">
+                  <option value="Casual fun">Casual fun</option>
+                  <option value="Short-term dating">Short-term dating</option>
+                  <option value="Long-term">Long-term</option>
+                  <option value="Still figuring it out">Still figuring it out</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="field">
+                <label for="me-city">Neighborhood / City</label>
+                <input type="text" id="me-city" maxlength="40" />
+              </div>
+              <div class="field">
+                <label for="me-job">Role / Occupation</label>
+                <input type="text" id="me-job" maxlength="40" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="me-bio">Bio</label>
+              <textarea id="me-bio" rows="3" maxlength="240"></textarea>
+            </div>
+
+            <div class="field">
+              <span class="field-label">Interests (pick up to 8)</span>
+              <div id="interests-picker" class="interests-picker"></div>
+            </div>
+
+            <div class="field-actions">
+              <button type="submit" class="btn btn-primary">Save Profile</button>
+              <button type="button" class="btn btn-secondary" id="use-location-btn">Use My Location</button>
+              <span class="save-toast" id="profile-saved-msg" hidden>Saved!</span>
+            </div>
+          </form>
+
+          <div class="settings-card">
+            <h3 class="card-heading">Discovery &amp; Account</h3>
+            <p class="muted-text" id="discovery-summary-text"></p>
+            <div class="field-actions">
+              <button type="button" class="btn btn-secondary" id="profile-open-filters">Edit Filters</button>
+              <button type="button" class="btn btn-ghost" id="btn-reset-all">Reset My Data</button>
+              <button type="button" class="btn btn-ghost" id="btn-logout">Log Out / Switch</button>
+              <button type="button" class="btn btn-ghost-danger" id="btn-delete-account">Delete Account</button>
+            </div>
+          </div>
+
+          <div class="settings-card note-card">
+            <h3 class="card-heading">Inclusion, Payments &amp; Privacy</h3>
+            <p class="muted-text">
+              Ember welcomes adults 18+ of every religion, ethnicity, and background. Accounts are matched opposite-gender automatically on the server (Male &rarr; Women, Female &rarr; Men). Billing supports <strong>INR (&#8377;)</strong> and <strong>USD ($)</strong> with live Stripe/Razorpay adapters and HMAC-verified webhooks via <code>.env</code>.
+              <br /><a href="legal.html#terms" class="inline-link">Terms of Service</a> &middot; <a href="legal.html#privacy" class="inline-link">Privacy Policy</a> &middot; <a href="admin.html" class="inline-link">Admin Dashboard</a>
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Primary navigation">
+      <button type="button" class="nav-btn active" data-view="discover" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2c.3 1.7 4 4.8 4 8.5 0 2.5-1.6 4.2-4 4.2s-4-1.7-4-4.2C8 6.8 11.7 3.7 12 2z"></path>
+          <path d="M12 22c4.4 0 7.5-2.6 7.5-6.6 0-2.3-1.1-4.5-2.8-6.2"></path>
+          <path d="M7.3 9.2C5.6 10.9 4.5 13.1 4.5 15.4 4.5 19.4 7.6 22 12 22"></path>
+        </svg>
+        <span>Discover</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="likes">
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+          </svg>
+          <span class="nav-badge" id="likes-badge" hidden>0</span>
+        </span>
+        <span>Likes</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="matches">
+        <span class="nav-icon-wrap">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+          </svg>
+          <span class="nav-badge" id="matches-badge" hidden>0</span>
+        </span>
+        <span>Matches</span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="profile">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Filters Sheet Modal -->
+  <div id="filters-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="filters-title" hidden>
+    <div class="sheet">
+      <div class="sheet-header">
+        <h2 id="filters-title">Discovery Filters</h2>
+        <button type="button" class="icon-btn" data-close="filters-modal" aria-label="Close filters">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="rule-banner" id="opposite-gender-banner">
+          Showing Women only (Male account)
+        </div>
+
+        <div class="field">
+          <div class="range-header">
+            <label for="filter-min-age">Age range</label>
+            <strong id="filter-age-label">18 &ndash; 45</strong>
+          </div>
+          <div class="dual-range-inputs">
+            <div class="range-sub">
+              <span>Min</span>
+              <input type="range" id="filter-min-age" min="18" max="60" value="18" />
+            </div>
+            <div class="range-sub">
+              <span>Max</span>
+              <input type="range" id="filter-max-age" min="18" max="60" value="45" />
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="range-header">
+            <label for="filter-distance">Max distance</label>
+            <strong id="filter-distance-label">50 km</strong>
+          </div>
+          <input type="range" id="filter-distance" min="2" max="100" value="50" />
+        </div>
+
+        <div class="field">
+          <label for="filter-intent">Looking for</label>
+          <select id="filter-intent">
+            <option value="any">Anything</option>
+            <option value="Casual fun">Casual fun</option>
+            <option value="Short-term dating">Short-term dating</option>
+            <option value="Long-term">Long-term</option>
+            <option value="Still figuring it out">Still figuring it out</option>
+          </select>
+        </div>
+
+        <label class="toggle-row">
+          <span>Active recently only</span>
+          <input type="checkbox" id="filter-online-only" />
+        </label>
+
+        <label class="toggle-row">
+          <span>Verified profiles only</span>
+          <input type="checkbox" id="filter-verified-only" />
+        </label>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn btn-ghost" id="filters-reset-btn">Clear</button>
+        <button type="button" class="btn btn-primary" id="filters-apply-btn">Apply Filters</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Profile Detail Sheet Modal -->
+  <div id="detail-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="detail-name" hidden>
+    <div class="sheet detail-sheet">
+      <button type="button" class="detail-close icon-btn" data-close="detail-modal" aria-label="Close profile details">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+      <div id="detail-content"></div>
+    </div>
+  </div>
+
+  <!-- Match Celebration Modal -->
+  <div id="match-modal" class="modal-backdrop match-backdrop" role="dialog" aria-modal="true" aria-labelledby="match-title" hidden>
+    <div class="match-card">
+      <p class="match-kicker">IT&rsquo;S A SPARK</p>
+      <h2 id="match-title">You &amp; <span id="match-name">Alex</span> matched!</h2>
+      <p class="match-sub">You both liked each other. Break the ice while it&rsquo;s fresh.</p>
+      <div class="match-avatars">
+        <div class="match-avatar self-avatar" id="match-self-initials" aria-hidden="true">Y</div>
+        <img id="match-self-img" class="match-avatar" alt="You" hidden />
+        <div class="match-heart-pin" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
+        </div>
+        <img id="match-peer-img" src="" alt="" class="match-avatar" />
+      </div>
+      <div class="match-actions">
+        <button type="button" class="btn btn-primary btn-block" id="match-send-msg-btn">Send a Message</button>
+        <button type="button" class="btn btn-ghost btn-block" data-close="match-modal">Keep Swiping</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Safety Modal -->
+  <div id="safety-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="safety-title" hidden>
+    <div class="sheet safety-sheet">
+      <div class="sheet-header">
+        <h2 id="safety-title">Safety Options</h2>
+        <button type="button" class="icon-btn" data-close="safety-modal" aria-label="Close safety options">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="sheet-body">
+        <p class="muted-text" id="safety-subtitle">Manage this connection safely.</p>
+        <div class="safety-buttons">
+          <button type="button" class="btn btn-secondary btn-block" id="safety-unmatch-btn">Unmatch</button>
+          <button type="button" class="btn btn-ghost-danger btn-block" id="safety-block-btn">Block &amp; Report</button>
+        </div>
+        <p class="safety-tip">Tip: Always meet in a public place and tell a friend where you&rsquo;re going.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Premium Subscription Modal -->
+  <div id="premium-modal" class="modal-backdrop match-backdrop" role="dialog" aria-modal="true" aria-labelledby="premium-title" hidden>
+    <div class="sheet premium-sheet">
+      <div class="sheet-header">
+        <div class="premium-header-title">
+          <span class="premium-crown" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+              <path d="M5 16L3 6l5.5 4L12 4l3.5 6L21 6l-2 10H5zm0 2h14v2H5v-2z"/>
+            </svg>
+          </span>
+          <h2 id="premium-title">Ember Plus</h2>
+        </div>
+        <div class="currency-toggle" role="radiogroup" aria-label="Currency">
+          <button type="button" class="curr-btn active" data-currency="INR" role="radio" aria-checked="true">&#8377; INR</button>
+          <button type="button" class="curr-btn" data-currency="USD" role="radio" aria-checked="false">$ USD</button>
+        </div>
+        <button type="button" class="icon-btn" data-close="premium-modal" aria-label="Close upgrade modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <p class="premium-lead" id="premium-reason">
+          You&rsquo;ve used all <strong>3 free conversations</strong>. Upgrade to keep messaging new matches without limits.
+        </p>
+
+        <ul class="premium-perks">
+          <li>Unlimited new conversations, voice notes &amp; photos</li>
+          <li>Read receipts &amp; instant match notifications</li>
+          <li>Switch or cancel anytime</li>
+        </ul>
+
+        <div class="plan-grid" id="plan-grid" role="radiogroup" aria-label="Select a premium billing plan"></div>
+
+        <div class="field">
+          <span class="field-label">Payment Method</span>
+          <div class="gateway-row" role="radiogroup" aria-label="Payment gateway">
+            <button type="button" class="gateway-btn active" data-gateway="demo" role="radio" aria-checked="true">Demo</button>
+            <button type="button" class="gateway-btn" data-gateway="razorpay" role="radio" aria-checked="false">Razorpay</button>
+            <button type="button" class="gateway-btn" data-gateway="stripe" role="radio" aria-checked="false">Stripe</button>
+          </div>
+          <p class="tiny-note" id="gateway-note" style="margin-top:6px;">
+            Demo Checkout activates locally with no real charge. Configure <code>RAZORPAY_KEY_ID</code> or <code>STRIPE_SECRET_KEY</code> for live payments.
+          </p>
+        </div>
+      </div>
+
+      <div class="sheet-footer premium-footer">
+        <button type="button" class="btn btn-primary btn-block" id="premium-subscribe-btn">Start Quarterly Plan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

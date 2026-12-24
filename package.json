@@ -1,0 +1,16 @@
+{
+  "name": "ember-dating-app",
+  "version": "1.0.0",
+  "description": "Production-hardened, zero-dependency full-stack dating web app with opposite-gender matching, real-time SSE chat, INR/USD billing, and moderation admin panel.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.14.0"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "start:prod": "node server.mjs",
+    "test": "node scripts/smoke-test.mjs",
+    "check": "node --check server.mjs && node --check storage.mjs && node --check seed-profiles.mjs && node --check app.js && node --check sw.js"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Ember — Meet Someone Tonight",
+  "short_name": "Ember",
+  "description": "Modern dating app with opposite-gender matching, voice notes, photo sharing, and live chat.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0c0d12",
+  "theme_color": "#ff4d6d",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ember Admin — Moderation &amp; Metrics</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    html, body { overflow: auto; height: auto; }
+    .admin-wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 64px; }
+    .admin-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+    .admin-top h1 { margin: 0; font-size: 1.65rem; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .metric-card { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+    .metric-card strong { display: block; font-size: 1.8rem; margin-bottom: 4px; color: #fff; }
+    .metric-card span { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+    .panel { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 18px; padding: 20px; margin-bottom: 20px; overflow-x: auto; }
+    .panel h2 { margin: 0 0 14px; font-size: 1.12rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--text-muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 0.72rem; font-weight: 700; background: var(--bg-soft); color: var(--text-secondary); }
+    .pill.plus { background: rgba(46, 229, 157, 0.16); color: #6ee7b7; }
+    .pill.open { background: rgba(255, 92, 119, 0.18); color: #ff99aa; }
+    .gate-card { max-width: 400px; margin: 80px auto; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 22px; padding: 26px; }
+    .gate-card h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .gate-card p { margin: 0 0 16px; color: var(--text-secondary); font-size: 0.86rem; }
+    .row-actions { display: flex; gap: 6px; }
+    .btn-xs { min-height: 32px; padding: 4px 10px; font-size: 0.74rem; }
+  </style>
+</head>
+<body>
+  <div id="admin-gate" class="gate-card">
+    <h1>Ember Admin</h1>
+    <p>Enter your <code>ADMIN_KEY</code> to access moderation reports, users, and metrics. Default local key: <code>ember-admin-2026</code></p>
+    <p id="gate-err" class="auth-error" hidden></p>
+    <form id="gate-form" class="auth-form">
+      <div class="field">
+        <label for="admin-key-input">Admin key</label>
+        <input type="password" id="admin-key-input" required placeholder="Enter admin key" />
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+    </form>
+  </div>
+
+  <main id="admin-app" class="admin-wrap" hidden>
+    <div class="admin-top">
+      <div>
+        <h1>Ember Admin Dashboard</h1>
+        <span class="muted-text">Real-time users, subscriptions &amp; safety reports</span>
+      </div>
+      <div class="row-actions">
+        <a href="/" class="btn btn-ghost">Open App</a>
+        <button type="button" class="btn btn-secondary" id="refresh-btn">Refresh</button>
+        <button type="button" class="btn btn-ghost-danger" id="signout-btn">Lock</button>
+      </div>
+    </div>
+
+    <div class="metrics-grid" id="metrics-grid"></div>
+
+    <section class="panel">
+      <h2>Safety Reports Queue</h2>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Reporter</th><th>Target</th><th>Reason</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody id="reports-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>Registered Users</h2>
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Email</th><th>Gender</th><th>Chats Used</th><th>Plan</th><th>Boost</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="users-body"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const KEY_STORE = 'ember_admin_key';
+      let adminKey = sessionStorage.getItem(KEY_STORE) || '';
+      const $ = (s) => document.querySelector(s);
+
+      function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+
+      async function adminApi(url, opts = {}) {
+        const res = await fetch(url, {
+          ...opts,
+          headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey, ...(opts.headers || {}) }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      }
+
+      async function loadDashboard() {
+        const data = await adminApi('/api/admin/overview');
+        $('#admin-gate').hidden = true;
+        $('#admin-app').hidden = false;
+
+        const m = data.metrics;
+        $('#metrics-grid').innerHTML = [
+          ['Total Users', m.totalUsers],
+          ['Male Accounts', m.maleUsers],
+          ['Female Accounts', m.femaleUsers],
+          ['Plus Subscribers', m.activeSubscribers],
+          ['Total Matches', m.totalMatches],
+          ['Total Messages', m.totalMessages],
+          ['Open Reports', m.openReports],
+          ['Online Now', m.onlineNow]
+        ].map(([label, val]) => `<div class="metric-card"><strong>${val}</strong><span>${label}</span></div>`).join('');
+
+        const rBody = $('#reports-body');
+        rBody.innerHTML = data.reports.length === 0
+          ? '<tr><td colspan="6" style="color:var(--text-muted);">No reports filed yet.</td></tr>'
+          : data.reports.map((r) => `
+            <tr>
+              <td>${new Date(r.ts).toLocaleString()}</td>
+              <td>${esc(r.reporterName)}</td>
+              <td>${esc(r.targetName)} (${esc(r.targetId)})</td>
+              <td>${esc(r.reason || 'Reported via app')}</td>
+              <td><span class="pill ${r.status === 'open' ? 'open' : 'plus'}">${esc(r.status)}</span></td>
+              <td>
+                ${r.status === 'open'
+                  ? `<button class="btn btn-secondary btn-xs" data-resolve="${esc(r.id)}">Resolve</button>`
+                  : 'Done'}
+              </td>
+            </tr>
+          `).join('');
+
+        rBody.querySelectorAll('[data-resolve]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            await adminApi(`/api/admin/reports/${encodeURIComponent(btn.dataset.resolve)}/resolve`, { method: 'POST' });
+            loadDashboard();
+          });
+        });
+
+        const uBody = $('#users-body');
+        uBody.innerHTML = data.users.map((u) => `
+          <tr>
+            <td><strong>${esc(u.name)}</strong>, ${u.age}</td>
+            <td>${esc(u.email)}</td>
+            <td>${u.gender === 'man' ? 'Male' : 'Female'}</td>
+            <td>${u.freeChatsUsed} / 3</td>
+            <td><span class="pill ${u.premiumActive ? 'plus' : ''}">${u.premiumActive ? esc(u.premiumPlan || 'Plus') : 'Free'}</span></td>
+            <td>${u.boostActive ? 'Active' : '—'}</td>
+            <td class="row-actions">
+              <button class="btn btn-secondary btn-xs" data-toggle-plus="${esc(u.id)}" data-plus-now="${u.premiumActive ? '1' : '0'}">${u.premiumActive ? 'Revoke Plus' : 'Grant Plus'}</button>
+              <button class="btn btn-ghost-danger btn-xs" data-del-user="${esc(u.id)}">Delete</button>
+            </td>
+          </tr>
+        `).join('');
+
+        uBody.querySelectorAll('[data-toggle-plus]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const grant = btn.dataset.plusNow !== '1';
+            await adminApi(`/api/admin/users/${encodeURIComponent(btn.dataset.togglePlus)}/plan`, {
+              method: 'POST',
+              body: JSON.stringify({ active: grant, plan: 'quarterly' })
+            });
+            loadDashboard();
+          });
+        });
+
+        uBody.querySelectorAll('[data-del-user]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            if (!confirm('Delete this user account permanently?')) return;
+            await adminApi(`/api/admin/users/${encodeURIComponent(btn.dataset.delUser)}`, { method: 'DELETE' });
+            loadDashboard();
+          });
+        });
+      }
+
+      $('#gate-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        adminKey = $('#admin-key-input').value.trim();
+        try {
+          await loadDashboard();
+          sessionStorage.setItem(KEY_STORE, adminKey);
+          $('#gate-err').hidden = true;
+        } catch (err) {
+          $('#gate-err').textContent = err.message;
+          $('#gate-err').hidden = false;
+        }
+      });
+
+      $('#refresh-btn').addEventListener('click', () => loadDashboard().catch((e) => alert(e.message)));
+      $('#signout-btn').addEventListener('click', () => {
+        sessionStorage.removeItem(KEY_STORE);
+        adminKey = '';
+        $('#admin-app').hidden = true;
+        $('#admin-gate').hidden = false;
+      });
+
+      if (adminKey) loadDashboard().catch(() => { sessionStorage.removeItem(KEY_STORE); });
+    })();
+  </script>
+</body>
+</html>
