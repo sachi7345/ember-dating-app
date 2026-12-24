@@ -14,7 +14,8 @@ Zero-dependency full-stack Node.js dating app (`server.mjs`) with persistent ato
 - **Ember Plus Monetization**:
   - Free users: 3 distinct people chat limit (`402 PAYWALL_LIMIT`), blurred/server-redacted **Likes You**, and 1 free 30-min **Boost**.
   - Ember Plus (`INR ₹` & `USD $`): Monthly (`₹499` / `$14.99`), Quarterly (`₹1,199` / `$32.97`), Yearly (`₹2,999` / `$83.88`).
-  - Live **Stripe** & **Razorpay** adapters + HMAC-verified webhook endpoints (`/api/webhooks/stripe`, `/api/webhooks/razorpay`), with safe Demo Checkout when keys are unset.
+  - **UPI Payments (PhonePe, Paytm, GPay, BHIM)**: default INR payment option with real `phonepe://`, `paytmmp://`, `tez://upi/`, and `upi://` deep links, merchant UPI ID copy, and UTR verification queue in `/admin.html` (set `UPI_MERCHANT_VPA` and `UPI_MERCHANT_NAME` in `.env`).
+  - Live **Stripe** & **Razorpay** adapters + HMAC-verified webhook endpoints (`/api/webhooks/stripe`, `/api/webhooks/razorpay`), with safe Demo Mode when keys are unset.
 - **Moderation & Legal**:
   - Admin dashboard at `/admin.html` (default local `ADMIN_KEY`: `ember-admin-2026`) with metrics, safety reports queue, grant/revoke Plus, and user deletion.
   - Terms of Service & Privacy Policy at `/legal.html`.

@@ -33,3 +33,7 @@ services:
         sync: false
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
+      - key: UPI_MERCHANT_VPA
+        sync: false
+      - key: UPI_MERCHANT_NAME
+        value: Ember

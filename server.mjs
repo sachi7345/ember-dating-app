@@ -44,6 +44,8 @@ const STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || '';
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || '';
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
+const UPI_MERCHANT_VPA = process.env.UPI_MERCHANT_VPA || '';
+const UPI_MERCHANT_NAME = process.env.UPI_MERCHANT_NAME || 'Ember';
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
@@ -465,7 +467,27 @@ function getGatewayStatus() {
     razorpayConfigured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
     razorpayWebhookConfigured: Boolean(RAZORPAY_WEBHOOK_SECRET),
     razorpayKeyId: RAZORPAY_KEY_ID || null,
+    upiConfigured: Boolean(UPI_MERCHANT_VPA),
+    upiMerchantVpa: UPI_MERCHANT_VPA || null,
+    upiMerchantName: UPI_MERCHANT_NAME,
     demoAvailable: true
+  };
+}
+
+function buildUpiLinks({ vpa, merchantName, amount, note, ref }) {
+  const params = new URLSearchParams({
+    pa: vpa,
+    pn: merchantName,
+    tr: ref,
+    tn: note,
+    am: String(amount),
+    cu: 'INR'
+  }).toString();
+  return {
+    upi: `upi://pay?${params}`,
+    phonepe: `phonepe://pay?${params}`,
+    paytm: `paytmmp://pay?${params}`,
+    gpay: `tez://upi/pay?${params}`
   };
 }
 
@@ -736,9 +758,11 @@ async function handleApi(req, res, urlObj) {
             totalMatches,
             totalMessages,
             openReports: db.reports.filter((r) => r.status === 'open').length,
+            pendingUpi: (db.upiPayments || []).filter((p) => p.status === 'pending').length,
             onlineNow: sseClients.size
           },
           reports: [...db.reports].sort((a, b) => b.ts - a.ts),
+          upiPayments: [...(db.upiPayments || [])].sort((a, b) => b.ts - a.ts),
           users: db.users.map((u) => ({
             id: u.id,
             name: u.name,
@@ -780,6 +804,29 @@ async function handleApi(req, res, urlObj) {
       if (delMatch && method === 'DELETE') {
         const ok = deleteUserData(delMatch[1]);
         return sendJson(res, ok ? 200 : 404, ok ? { ok: true } : { error: 'User not found.' });
+      }
+
+      const upiApproveMatch = pathname.match(/^\/api\/admin\/upi\/([^/]+)\/approve$/);
+      if (upiApproveMatch && method === 'POST') {
+        const rec = (db.upiPayments || []).find((p) => p.id === upiApproveMatch[1]);
+        if (!rec) return sendJson(res, 404, { error: 'UPI payment not found.' });
+        const u = db.users.find((x) => x.id === rec.userId);
+        if (!u) return sendJson(res, 404, { error: 'User not found.' });
+        rec.status = 'approved';
+        rec.reviewedAt = Date.now();
+        activateSubscription(u, { planKey: rec.plan, currency: 'INR', gateway: `upi:${rec.app || 'upi'}` });
+        emitToUser(u.id, 'subscription', sanitizeUser(u));
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const upiRejectMatch = pathname.match(/^\/api\/admin\/upi\/([^/]+)\/reject$/);
+      if (upiRejectMatch && method === 'POST') {
+        const rec = (db.upiPayments || []).find((p) => p.id === upiRejectMatch[1]);
+        if (!rec) return sendJson(res, 404, { error: 'UPI payment not found.' });
+        rec.status = 'rejected';
+        rec.reviewedAt = Date.now();
+        saveDb(db);
+        return sendJson(res, 200, { ok: true });
       }
     }
 
@@ -1339,6 +1386,83 @@ async function handleApi(req, res, urlObj) {
 
       const activated = activateSubscription(user, { planKey: plan.key, currency, gateway: 'demo' });
       return sendJson(res, 200, { mode: 'demo', plan: activated, user: sanitizeUser(user) });
+    }
+
+    // Direct UPI intent link creation (PhonePe / Paytm / GPay / BHIM)
+    if (method === 'POST' && pathname === '/api/billing/upi/create') {
+      if (!checkRateLimit(`bill:${user.id}`, 20, 60 * 1000)) return sendJson(res, 429, { error: 'Too many payment attempts.' });
+      const body = await readBody(req);
+      const cat = getPlanCatalog('INR');
+      const plan = cat.plans.find((p) => p.key === body.plan) || cat.plans[1];
+      const appName = ['phonepe', 'paytm', 'gpay', 'bhim', 'upi'].includes(body.app) ? body.app : 'upi';
+      const ref = `EMB${Date.now().toString(36).toUpperCase()}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const vpa = UPI_MERCHANT_VPA || 'demo-merchant@upi';
+      const links = buildUpiLinks({
+        vpa,
+        merchantName: UPI_MERCHANT_NAME,
+        amount: plan.amount.toFixed(2),
+        note: `Ember Plus ${plan.label} (${ref})`,
+        ref
+      });
+      return sendJson(res, 200, {
+        live: Boolean(UPI_MERCHANT_VPA),
+        ref,
+        app: appName,
+        vpa,
+        merchantName: UPI_MERCHANT_NAME,
+        plan,
+        amount: plan.amount,
+        currency: 'INR',
+        links
+      });
+    }
+
+    // Submit UPI UTR / transaction reference for verification (or auto-demo when UPI_MERCHANT_VPA is unset)
+    if (method === 'POST' && pathname === '/api/billing/upi/submit') {
+      const body = await readBody(req);
+      const cat = getPlanCatalog('INR');
+      const plan = cat.plans.find((p) => p.key === body.plan) || cat.plans[1];
+      const appName = ['phonepe', 'paytm', 'gpay', 'bhim', 'upi'].includes(body.app) ? body.app : 'upi';
+      const payerVpa = String(body.payerVpa || '').trim().slice(0, 80);
+      const utr = String(body.utr || '').trim().toUpperCase().slice(0, 32);
+      const ref = String(body.ref || `EMB_${Date.now()}`).trim().slice(0, 40);
+
+      if (UPI_MERCHANT_VPA) {
+        if (!/^[A-Z0-9]{8,24}$/.test(utr)) {
+          return sendJson(res, 400, { error: 'Enter a valid 8–24 character UPI UTR / reference number.' });
+        }
+        const record = {
+          id: `up_${crypto.randomBytes(5).toString('hex')}`,
+          userId: user.id,
+          userName: user.name,
+          userEmail: user.email,
+          plan: plan.key,
+          amount: plan.amount,
+          app: appName,
+          payerVpa,
+          utr,
+          ref,
+          status: 'pending',
+          ts: Date.now()
+        };
+        if (!Array.isArray(db.upiPayments)) db.upiPayments = [];
+        db.upiPayments.push(record);
+        saveDb(db);
+        return sendJson(res, 202, {
+          status: 'pending',
+          message: 'UPI payment submitted for verification! Ember Plus will unlock as soon as the UTR is confirmed.',
+          payment: record
+        });
+      }
+
+      // Demo mode when UPI_MERCHANT_VPA is not configured
+      const activated = activateSubscription(user, { planKey: plan.key, currency: 'INR', gateway: `upi-${appName}-demo` });
+      return sendJson(res, 200, {
+        status: 'approved',
+        mode: 'demo',
+        plan: activated,
+        user: sanitizeUser(user)
+      });
     }
 
     if (method === 'POST' && pathname === '/api/billing/razorpay/verify') {

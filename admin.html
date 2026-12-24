@@ -60,6 +60,16 @@
     <div class="metrics-grid" id="metrics-grid"></div>
 
     <section class="panel">
+      <h2>Pending UPI Payments (PhonePe / Paytm / GPay)</h2>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>User</th><th>Plan / Amt</th><th>App</th><th>UTR</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody id="upi-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
       <h2>Safety Reports Queue</h2>
       <table>
         <thead>
@@ -114,8 +124,43 @@
           ['Total Matches', m.totalMatches],
           ['Total Messages', m.totalMessages],
           ['Open Reports', m.openReports],
+          ['Pending UPI', m.pendingUpi || 0],
           ['Online Now', m.onlineNow]
         ].map(([label, val]) => `<div class="metric-card"><strong>${val}</strong><span>${label}</span></div>`).join('');
+
+        const uPieBody = $('#upi-body');
+        const upiList = data.upiPayments || [];
+        uPieBody.innerHTML = upiList.length === 0
+          ? '<tr><td colspan="7" style="color:var(--text-muted);">No UPI submissions yet.</td></tr>'
+          : upiList.map((p) => `
+            <tr>
+              <td>${new Date(p.ts).toLocaleString()}</td>
+              <td>${esc(p.userName)} (${esc(p.userEmail)})</td>
+              <td>${esc(p.plan)} &middot; &#8377;${esc(p.amount)}</td>
+              <td>${esc((p.app || 'upi').toUpperCase())}</td>
+              <td><code>${esc(p.utr)}</code></td>
+              <td><span class="pill ${p.status === 'approved' ? 'plus' : p.status === 'pending' ? 'open' : ''}">${esc(p.status)}</span></td>
+              <td class="row-actions">
+                ${p.status === 'pending'
+                  ? `<button class="btn btn-secondary btn-xs" data-upi-approve="${esc(p.id)}">Approve</button>
+                     <button class="btn btn-ghost-danger btn-xs" data-upi-reject="${esc(p.id)}">Reject</button>`
+                  : 'Reviewed'}
+              </td>
+            </tr>
+          `).join('');
+
+        uPieBody.querySelectorAll('[data-upi-approve]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            await adminApi(`/api/admin/upi/${encodeURIComponent(btn.dataset.upiApprove)}/approve`, { method: 'POST' });
+            loadDashboard();
+          });
+        });
+        uPieBody.querySelectorAll('[data-upi-reject]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            await adminApi(`/api/admin/upi/${encodeURIComponent(btn.dataset.upiReject)}/reject`, { method: 'POST' });
+            loadDashboard();
+          });
+        });
 
         const rBody = $('#reports-body');
         rBody.innerHTML = data.reports.length === 0

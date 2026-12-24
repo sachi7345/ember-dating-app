@@ -36,6 +36,7 @@ export function createDefaultDb(makeFreshUser) {
       })
     ],
     orders: {},
+    upiPayments: [],
     reports: [],
     resetTokens: {}
   };
@@ -44,6 +45,7 @@ export function createDefaultDb(makeFreshUser) {
 function normalizeDbSchema(loaded) {
   if (!loaded.sessionSecret) loaded.sessionSecret = crypto.randomBytes(32).toString('hex');
   if (!loaded.orders) loaded.orders = {};
+  if (!Array.isArray(loaded.upiPayments)) loaded.upiPayments = [];
   if (!Array.isArray(loaded.reports)) loaded.reports = [];
   if (!loaded.resetTokens) loaded.resetTokens = {};
   if (!Array.isArray(loaded.users)) loaded.users = [];
@@ -127,6 +129,7 @@ export function createStorage({ dataDir, driver = 'sqlite', makeFreshUser }) {
     try {
       upsertMeta.run('sessionSecret', database.sessionSecret);
       upsertMeta.run('orders', JSON.stringify(database.orders || {}));
+      upsertMeta.run('upiPayments', JSON.stringify(database.upiPayments || []));
       upsertMeta.run('resetTokens', JSON.stringify(database.resetTokens || {}));
 
       // Sync users cleanly
@@ -158,12 +161,14 @@ export function createStorage({ dataDir, driver = 'sqlite', makeFreshUser }) {
     if (countRow && countRow.c > 0) {
       const secretRow = getMeta.get('sessionSecret');
       const ordersRow = getMeta.get('orders');
+      const upiRow = getMeta.get('upiPayments');
       const resetRow = getMeta.get('resetTokens');
       const users = conn.prepare('SELECT data FROM users').all().map((r) => JSON.parse(r.data));
       const reports = conn.prepare('SELECT data FROM reports ORDER BY ts DESC').all().map((r) => JSON.parse(r.data));
       return normalizeDbSchema({
         sessionSecret: secretRow ? secretRow.value : '',
         orders: ordersRow ? JSON.parse(ordersRow.value) : {},
+        upiPayments: upiRow ? JSON.parse(upiRow.value) : [],
         resetTokens: resetRow ? JSON.parse(resetRow.value) : {},
         users,
         reports

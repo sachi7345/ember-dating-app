@@ -31,7 +31,9 @@
   let pendingMatchId = null;
   let selectedPlan = 'quarterly';
   let selectedCurrency = 'INR';
-  let selectedGateway = 'demo';
+  let selectedGateway = 'upi';
+  let selectedUpiApp = 'phonepe';
+  let currentUpiIntent = null;
   let signupGender = 'man';
   let editedInterests = [];
   let photoIndexMap = {};
@@ -310,26 +312,47 @@
       btn.setAttribute('aria-checked', String(active));
     });
 
+    const upiBox = $('#upi-box');
+    const upiLiveStage = $('#upi-live-stage');
+    const subBtn = $('#premium-subscribe-btn');
+    if (upiBox) upiBox.hidden = selectedGateway !== 'upi';
+    if (upiLiveStage) upiLiveStage.hidden = true;
+    subBtn.hidden = false;
+
+    $$('.upi-app-btn').forEach((btn) => {
+      const active = btn.dataset.upiApp === selectedUpiApp;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+
+    const appNames = { phonepe: 'PhonePe', paytm: 'Paytm', gpay: 'GPay', bhim: 'BHIM / UPI' };
     const noteEl = $('#gateway-note');
-    if (selectedGateway === 'stripe') {
+    if (selectedGateway === 'upi') {
+      noteEl.innerHTML = gateways.upiConfigured
+        ? `Pay directly to <strong>${escapeHtml(gateways.upiMerchantVpa)}</strong> via ${appNames[selectedUpiApp]}. Submit your UTR to verify.`
+        : `Supports <strong>PhonePe, Paytm, GPay &amp; BHIM</strong>. <code>UPI_MERCHANT_VPA</code> is not set — runs in Demo Mode with zero real charge.`;
+    } else if (selectedGateway === 'stripe') {
       noteEl.innerHTML = gateways.stripeConfigured
         ? 'Live <strong>Stripe Checkout</strong> configured. You will be redirected to pay.'
         : '<code>STRIPE_SECRET_KEY</code> not set — runs safely in Demo Mode (zero real charge).';
     } else if (selectedGateway === 'razorpay') {
       noteEl.innerHTML = gateways.razorpayConfigured
-        ? 'Live <strong>Razorpay</strong> configured with HMAC-SHA256 verification.'
+        ? 'Live <strong>Razorpay</strong> configured (supports UPI, PhonePe, Paytm, GPay &amp; cards).'
         : '<code>RAZORPAY_KEY_ID</code> / <code>RAZORPAY_KEY_SECRET</code> not set — runs in Demo Mode.';
-    } else {
-      noteEl.innerHTML = 'Demo Checkout activates Ember Plus locally with zero real charge.';
     }
 
     const plan = (planCatalog.plans || []).find((p) => p.key === selectedPlan) || planCatalog.plans?.[1];
     if (plan) {
-      const demoTag = (selectedGateway === 'demo' ||
-        (selectedGateway === 'stripe' && !gateways.stripeConfigured) ||
-        (selectedGateway === 'razorpay' && !gateways.razorpayConfigured))
-        ? ' (Demo)' : '';
-      $('#premium-subscribe-btn').textContent = `Start ${plan.label} Plan — ${plan.totalDisplay}${demoTag}`;
+      if (selectedGateway === 'upi') {
+        const suffix = gateways.upiConfigured ? '' : ' (Demo)';
+        subBtn.textContent = `Pay ${plan.totalDisplay} via ${appNames[selectedUpiApp]}${suffix}`;
+      } else {
+        const demoTag = (
+          (selectedGateway === 'stripe' && !gateways.stripeConfigured) ||
+          (selectedGateway === 'razorpay' && !gateways.razorpayConfigured)
+        ) ? ' (Demo)' : '';
+        subBtn.textContent = `Start ${plan.label} Plan — ${plan.totalDisplay}${demoTag}`;
+      }
     }
   }
 
@@ -418,6 +441,46 @@
 
   async function startCheckout() {
     try {
+      // Direct UPI flow (PhonePe / Paytm / GPay / BHIM)
+      if (selectedGateway === 'upi') {
+        const intent = await api('/api/billing/upi/create', {
+          method: 'POST',
+          body: JSON.stringify({ plan: selectedPlan, app: selectedUpiApp })
+        });
+        currentUpiIntent = intent;
+
+        if (intent.live) {
+          // Real merchant VPA configured: show copy ID + deep link + UTR submission
+          const linkMap = { phonepe: intent.links.phonepe, paytm: intent.links.paytm, gpay: intent.links.gpay, bhim: intent.links.upi };
+          const labelMap = { phonepe: 'PhonePe', paytm: 'Paytm', gpay: 'GPay', bhim: 'UPI App' };
+          $('#upi-merchant-vpa-text').textContent = `${intent.vpa} · ₹${intent.amount}`;
+          const deepBtn = $('#upi-deeplink-btn');
+          deepBtn.href = linkMap[selectedUpiApp] || intent.links.upi;
+          deepBtn.textContent = `Open ${labelMap[selectedUpiApp]} to Pay ₹${intent.amount}`;
+          $('#upi-live-stage').hidden = false;
+          $('#premium-subscribe-btn').hidden = true;
+          return;
+        }
+
+        // Demo UPI confirmation when UPI_MERCHANT_VPA isn't configured
+        const res = await api('/api/billing/upi/submit', {
+          method: 'POST',
+          body: JSON.stringify({
+            plan: selectedPlan,
+            app: selectedUpiApp,
+            payerVpa: $('#upi-payer-vpa').value.trim(),
+            ref: intent.ref
+          })
+        });
+        currentUser = res.user;
+        activeChatUnlocked = true;
+        closeModal('premium-modal');
+        await refreshAllData();
+        if (activeChatId && !$('#chat-panel').hidden) await loadChatThread(activeChatId);
+        showToast(`Ember Plus (${res.plan.label}) activated via ${selectedUpiApp.toUpperCase()} (Demo)!`);
+        return;
+      }
+
       const res = await api('/api/billing/checkout', {
         method: 'POST',
         body: JSON.stringify({ plan: selectedPlan, currency: selectedCurrency, gateway: selectedGateway })
@@ -1272,7 +1335,53 @@
       showToast('Reverted to Free plan');
     });
     $$('.curr-btn').forEach((btn) => btn.addEventListener('click', () => loadPlans(btn.dataset.currency)));
-    $$('.gateway-btn').forEach((btn) => btn.addEventListener('click', () => { selectedGateway = btn.dataset.gateway; renderPlanOptions(); }));
+    $$('.gateway-btn').forEach((btn) => btn.addEventListener('click', () => {
+      selectedGateway = btn.dataset.gateway;
+      if (selectedGateway === 'upi' && selectedCurrency !== 'INR') {
+        loadPlans('INR');
+        return;
+      }
+      renderPlanOptions();
+    }));
+    $$('.upi-app-btn').forEach((btn) => btn.addEventListener('click', () => {
+      selectedUpiApp = btn.dataset.upiApp;
+      renderPlanOptions();
+    }));
+    $('#upi-copy-vpa-btn').addEventListener('click', async () => {
+      if (!currentUpiIntent?.vpa) return;
+      try {
+        await navigator.clipboard.writeText(currentUpiIntent.vpa);
+        showToast('Merchant UPI ID copied!');
+      } catch {
+        showToast(currentUpiIntent.vpa);
+      }
+    });
+    $('#upi-submit-utr-btn').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/billing/upi/submit', {
+          method: 'POST',
+          body: JSON.stringify({
+            plan: selectedPlan,
+            app: selectedUpiApp,
+            payerVpa: $('#upi-payer-vpa').value.trim(),
+            utr: $('#upi-utr-input').value.trim(),
+            ref: currentUpiIntent?.ref || ''
+          })
+        });
+        if (res.status === 'pending') {
+          closeModal('premium-modal');
+          showToast(res.message);
+        } else if (res.user) {
+          currentUser = res.user;
+          activeChatUnlocked = true;
+          closeModal('premium-modal');
+          await refreshAllData();
+          showToast('Ember Plus activated!');
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
     $('#premium-subscribe-btn').addEventListener('click', startCheckout);
 
     // Match & Safety

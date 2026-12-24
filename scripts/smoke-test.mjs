@@ -63,8 +63,11 @@ assert((await req('/api/messages/p7', { headers: mAuth })).status === 402, 'Lock
 for (const id of ['p1', 'p3', 'p5']) {
   assert((await req(`/api/messages/${id}`, { method: 'POST', headers: mAuth, body: JSON.stringify({ type: 'text', text: 'hi' }) })).status === 201, `Chat failed for ${id}`);
 }
-const checkout = await req('/api/billing/checkout', { method: 'POST', headers: mAuth, body: JSON.stringify({ plan: 'quarterly', currency: 'INR', gateway: 'demo' }) });
-assert(checkout.status === 200 && checkout.data.user.premium.active, 'Upgrade failed');
+const upiIntent = await req('/api/billing/upi/create', { method: 'POST', headers: mAuth, body: JSON.stringify({ plan: 'quarterly', app: 'phonepe' }) });
+assert(upiIntent.status === 200 && upiIntent.data.links.phonepe.startsWith('phonepe://pay?') && upiIntent.data.links.paytm.startsWith('paytmmp://pay?') && upiIntent.data.links.gpay.startsWith('tez://upi/pay?'), 'UPI deep links failed');
+
+const checkout = await req('/api/billing/upi/submit', { method: 'POST', headers: mAuth, body: JSON.stringify({ plan: 'quarterly', app: 'phonepe', ref: upiIntent.data.ref }) });
+assert(checkout.status === 200 && checkout.data.user.premium.active, 'UPI demo checkout failed');
 assert((await req('/api/messages/p7', { method: 'POST', headers: mAuth, body: JSON.stringify({ type: 'text', text: 'unlocked' }) })).status === 201, '4th chat after upgrade failed');
 
 // SSE check

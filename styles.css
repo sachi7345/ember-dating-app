@@ -595,6 +595,78 @@ button {
   color: #fde68a;
 }
 
+.upi-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.upi-box[hidden] {
+  display: none !important;
+}
+
+.upi-apps-row {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.upi-app-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.upi-app-btn.active[data-upi-app="phonepe"] {
+  border-color: #8b5cf6;
+  background: rgba(139, 92, 246, 0.22);
+  color: #ede9fe;
+}
+
+.upi-app-btn.active[data-upi-app="paytm"] {
+  border-color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.22);
+  color: #e0f2fe;
+}
+
+.upi-app-btn.active[data-upi-app="gpay"] {
+  border-color: #2ee59d;
+  background: rgba(46, 229, 157, 0.18);
+  color: #d1fae5;
+}
+
+.upi-app-btn.active[data-upi-app="bhim"] {
+  border-color: #fb923c;
+  background: rgba(251, 146, 60, 0.2);
+  color: #ffedd5;
+}
+
+.upi-live-stage {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.upi-vpa-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
 /* Shell */
 .app-shell {
   height: 100dvh;

@@ -723,12 +723,38 @@
         <div class="field">
           <span class="field-label">Payment Method</span>
           <div class="gateway-row" role="radiogroup" aria-label="Payment gateway">
-            <button type="button" class="gateway-btn active" data-gateway="demo" role="radio" aria-checked="true">Demo</button>
+            <button type="button" class="gateway-btn active" data-gateway="upi" role="radio" aria-checked="true">UPI Apps</button>
             <button type="button" class="gateway-btn" data-gateway="razorpay" role="radio" aria-checked="false">Razorpay</button>
-            <button type="button" class="gateway-btn" data-gateway="stripe" role="radio" aria-checked="false">Stripe</button>
+            <button type="button" class="gateway-btn" data-gateway="stripe" role="radio" aria-checked="false">Card / Stripe</button>
           </div>
+
+          <div id="upi-box" class="upi-box">
+            <div class="upi-apps-row" role="radiogroup" aria-label="Choose your UPI app">
+              <button type="button" class="upi-app-btn active" data-upi-app="phonepe" role="radio" aria-checked="true">PhonePe</button>
+              <button type="button" class="upi-app-btn" data-upi-app="paytm" role="radio" aria-checked="false">Paytm</button>
+              <button type="button" class="upi-app-btn" data-upi-app="gpay" role="radio" aria-checked="false">GPay</button>
+              <button type="button" class="upi-app-btn" data-upi-app="bhim" role="radio" aria-checked="false">BHIM / Other</button>
+            </div>
+            <div class="field" style="margin-top:8px;">
+              <label for="upi-payer-vpa">Your UPI ID (optional)</label>
+              <input type="text" id="upi-payer-vpa" placeholder="yourname@ybl or name@paytm" maxlength="80" />
+            </div>
+            <div id="upi-live-stage" class="upi-live-stage" hidden>
+              <div class="upi-vpa-row">
+                <span id="upi-merchant-vpa-text">merchant@upi</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="upi-copy-vpa-btn">Copy</button>
+              </div>
+              <a id="upi-deeplink-btn" class="btn btn-secondary btn-block" href="#" rel="noopener">Open UPI App to Pay</a>
+              <div class="field" style="margin-top:8px;">
+                <label for="upi-utr-input">12-digit UTR / Reference Number</label>
+                <input type="text" id="upi-utr-input" placeholder="e.g. 435812345678" maxlength="24" />
+              </div>
+              <button type="button" class="btn btn-primary btn-block" id="upi-submit-utr-btn" style="margin-top:8px;">Submit UTR for Verification</button>
+            </div>
+          </div>
+
           <p class="tiny-note" id="gateway-note" style="margin-top:6px;">
-            Demo Checkout activates locally with no real charge. Configure <code>RAZORPAY_KEY_ID</code> or <code>STRIPE_SECRET_KEY</code> for live payments.
+            Pay with PhonePe, Paytm, GPay, or BHIM. In Demo Mode, no real money is charged.
           </p>
         </div>
       </div>
