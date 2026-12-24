@@ -1,0 +1,16 @@
+.env
+.env.*
+data/
+uploads/
+scripts/
+server.mjs
+storage.mjs
+Dockerfile
+.dockerignore
+render.yaml
+data.js
+README.md
+PRODUCTION_CHECKLIST.md
+SETUP_DOMAIN_WEBHOOKS.md
+VERCEL_SUPABASE_DEPLOY.md
+supabase-schema.sql
