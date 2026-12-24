@@ -137,14 +137,20 @@ function defaultFilters() {
   return { minAge: 18, maxAge: 45, maxDistance: 50, intent: 'any', onlineOnly: false, verifiedOnly: false };
 }
 
-function makeFreshUser({ id, name, email, password, age, gender, city, intent, bio }) {
+function makeRefCode(name) {
+  const prefix = String(name || 'EMB').replace(/[^a-zA-Z]/g, '').toUpperCase().slice(0, 3).padEnd(3, 'X');
+  return `${prefix}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+}
+
+function makeFreshUser({ id, name, email, password, age, gender, city, intent, bio, referredBy = '' }) {
   return {
     id, name, email: email.toLowerCase(), passwordHash: hashPassword(password), age, gender,
     city: city || 'Mumbai', job: 'Member', intent: intent || 'Casual fun',
     bio: bio || 'Up for good banter, late-night coffee, and real chemistry.',
     interests: ['Coffee', 'Music', 'Travel'], avatarUrl: '', photos: [], location: null,
     filters: defaultFilters(), swipes: {}, swipeHistory: [], matches: [], messages: {},
-    messagedPeople: [], blocked: [], currency: 'INR', boostUntil: 0, freeBoostsLeft: 1,
+    messagedPeople: [], blocked: [], currency: 'INR', boostUntil: 0, freeBoostsLeft: referredBy ? 2 : 1,
+    referralCode: makeRefCode(name), referralCount: 0, referredBy,
     verified: false, verification: { status: 'none', method: null, docType: null, maskedId: '', reason: '', submittedAt: 0 },
     premium: { active: false, plan: null, currency: null, gateway: null, activatedAt: null, expiresAt: null },
     createdAt: Date.now()
@@ -161,6 +167,14 @@ function normalizeGender(val) {
 function getOppositeGender(g) { return g === 'man' ? 'woman' : 'man'; }
 function isRealUserId(id) { return typeof id === 'string' && id.startsWith('u_'); }
 function isBoostActive(u) { return Boolean(u.boostUntil && u.boostUntil > Date.now()); }
+function isFreeBetaMode() {
+  return envBool('FREE_BETA_MODE', false);
+}
+
+function hasPlusAccess(u) {
+  return isFreeBetaMode() || isPremiumActive(u);
+}
+
 function isPremiumActive(u) {
   if (!u.premium || !u.premium.active) return false;
   if (u.premium.expiresAt && u.premium.expiresAt <= Date.now()) {
@@ -202,7 +216,9 @@ function toPublicProfile(target, viewer) {
 
 function sanitizeUser(u) {
   const plus = isPremiumActive(u);
+  const betaFree = isFreeBetaMode();
   const photos = Array.isArray(u.photos) ? u.photos : u.avatarUrl ? [u.avatarUrl] : [];
+  const referralCode = u.referralCode || makeRefCode(u.name);
   return {
     id: u.id, name: u.name, email: u.email, age: u.age, gender: u.gender,
     lookingForGender: getOppositeGender(u.gender), city: u.city, job: u.job || 'Member',
@@ -210,6 +226,8 @@ function sanitizeUser(u) {
     photos, locationSet: Boolean(u.location), filters: u.filters || defaultFilters(), currency: u.currency || 'INR',
     messagedPeople: u.messagedPeople || [], freeChatsUsed: (u.messagedPeople || []).length,
     freeChatLimit: FREE_CHAT_LIMIT, freeMatchLimit: FREE_MATCH_LIMIT,
+    referralCode, referralCount: u.referralCount || 0, referredBy: u.referredBy || '',
+    betaFree,
     verified: Boolean(u.verified),
     verification: u.verification || { status: u.verified ? 'verified' : 'none', method: null, docType: null, maskedId: '', reason: '', submittedAt: 0 },
     boostUntil: isBoostActive(u) ? u.boostUntil : 0, freeBoostsLeft: u.freeBoostsLeft ?? 1,
@@ -240,7 +258,7 @@ function getFreeUnlockedMatchIds(u) {
 
 function buildMatchesPayload(u, allUsers) {
   const targetGender = getOppositeGender(u.gender);
-  const plus = isPremiumActive(u);
+  const plus = hasPlusAccess(u);
   const freeIds = plus ? null : getFreeUnlockedMatchIds(u);
   const out = [];
   for (const m of u.matches || []) {
@@ -320,6 +338,7 @@ export default async function handler(req, res) {
         storage: 'supabase-postgres',
         runtime: 'vercel-serverless',
         demoMode: envBool('ENABLE_DEMO_MODE', true),
+        freeBetaMode: isFreeBetaMode(),
         integrations: {
           supabase: sb.isSupabaseConfigured(),
           emailOtp: getNotificationStatus().emailConfigured,
@@ -349,6 +368,24 @@ export default async function handler(req, res) {
       return sendJson(res, 503, { error: 'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables.' });
     }
 
+    // Public city waitlist endpoint
+    if (method === 'POST' && pathname === '/api/waitlist') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const city = String(body.city || '').trim().slice(0, 50);
+      const gender = normalizeGender(body.gender) || 'unspecified';
+      if (!email || !email.includes('@')) return sendJson(res, 400, { error: 'Enter a valid email address.' });
+      if (!city) return sendJson(res, 400, { error: 'Enter your city.' });
+      const list = (await sb.getMeta('waitlist', [])) || [];
+      if (list.some((w) => w.email === email)) {
+        return sendJson(res, 200, { ok: true, alreadyJoined: true, message: 'You are already on the waitlist!' });
+      }
+      const entry = { id: `wl_${crypto.randomBytes(4).toString('hex')}`, email, city, gender, ts: Date.now() };
+      list.unshift(entry);
+      await sb.setMeta('waitlist', list.slice(0, 5000));
+      return sendJson(res, 201, { ok: true, position: list.length, message: `You're #${list.length} on the ${city} waitlist!` });
+    }
+
     // Auth routes
     if (method === 'POST' && pathname === '/api/auth/signup') {
       const body = await readBody(req);
@@ -357,15 +394,33 @@ export default async function handler(req, res) {
       const password = String(body.password || '');
       const age = Number(body.age);
       const gender = normalizeGender(body.gender);
+      const refCode = String(body.refCode || '').trim().toUpperCase().slice(0, 12);
       if (!name || !email.includes('@') || password.length < 6 || !Number.isFinite(age) || age < 18 || !gender) {
         return sendJson(res, 400, { error: 'Please complete all fields (18+, valid email, 6+ char password, Male/Female).' });
       }
       if (await sb.getUserByEmail(email)) return sendJson(res, 409, { error: 'An account with this email already exists.' });
-      const user = makeFreshUser({ id: `u_${crypto.randomBytes(6).toString('hex')}`, name, email, password, age: Math.round(age), gender, city: body.city, intent: body.intent, bio: body.bio });
+
+      let referredBy = '';
+      if (refCode) {
+        const allUsers = await sb.listUsers();
+        const referrer = allUsers.find((u) => (u.referralCode || '').toUpperCase() === refCode);
+        if (referrer) {
+          referredBy = referrer.id;
+          referrer.referralCount = (referrer.referralCount || 0) + 1;
+          referrer.freeBoostsLeft = (referrer.freeBoostsLeft || 0) + 1;
+          if (referrer.referralCount >= 2 && !isPremiumActive(referrer)) {
+            const now = Date.now();
+            referrer.premium = { active: true, plan: 'referral-7d', currency: 'INR', gateway: 'referral', activatedAt: now, expiresAt: now + 7 * 86400000 };
+          }
+          await sb.upsertUser(referrer);
+        }
+      }
+
+      const user = makeFreshUser({ id: `u_${crypto.randomBytes(6).toString('hex')}`, name, email, password, age: Math.round(age), gender, city: body.city, intent: body.intent, bio: body.bio, referredBy });
       await sb.upsertUser(user);
       const token = signToken(user.id);
       setSessionCookie(res, token);
-      return sendJson(res, 201, { token, user: sanitizeUser(user) });
+      return sendJson(res, 201, { token, user: sanitizeUser(user), referralApplied: Boolean(referredBy) });
     }
 
     if (method === 'POST' && pathname === '/api/auth/login') {
@@ -471,7 +526,21 @@ export default async function handler(req, res) {
       if (!isAdmin(req)) return sendJson(res, 401, { error: 'Invalid admin key.' });
 
       if (method === 'GET' && pathname === '/api/admin/overview') {
-        const [users, reports, upiPayments, verifications] = await Promise.all([sb.listUsers(), sb.listReports(), sb.listUpiPayments(), sb.listVerifications()]);
+        const [users, reports, upiPayments, verifications, waitlist] = await Promise.all([
+          sb.listUsers(), sb.listReports(), sb.listUpiPayments(), sb.listVerifications(), sb.getMeta('waitlist', [])
+        ]);
+        const wl = Array.isArray(waitlist) ? waitlist : [];
+        const cityCounts = {};
+        for (const u of users) {
+          const c = String(u.city || 'Unknown').trim();
+          cityCounts[c] = (cityCounts[c] || 0) + 1;
+        }
+        for (const w of wl) {
+          const c = String(w.city || 'Unknown').trim();
+          cityCounts[c] = (cityCounts[c] || 0) + 1;
+        }
+        const topCities = Object.entries(cityCounts).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([city, count]) => ({ city, count }));
+
         return sendJson(res, 200, {
           metrics: {
             totalUsers: users.length,
@@ -483,11 +552,22 @@ export default async function handler(req, res) {
             openReports: reports.filter((r) => r.status === 'open').length,
             pendingUpi: upiPayments.filter((p) => p.status === 'pending').length,
             pendingKyc: verifications.filter((v) => v.status === 'pending').length,
+            waitlistCount: wl.length,
             onlineNow: users.length
           },
+          funnel: {
+            signups: users.length,
+            withPhoto: users.filter((u) => (u.photos || []).length > 0 || Boolean(u.avatarUrl)).length,
+            firstSwipe: users.filter((u) => Object.keys(u.swipes || {}).length > 0).length,
+            firstMatch: users.filter((u) => (u.matches || []).length > 0).length,
+            firstMessage: users.filter((u) => (u.messagedPeople || []).length > 0).length,
+            referralsConverted: users.reduce((s, u) => s + (u.referralCount || 0), 0)
+          },
+          topCities,
+          waitlist: wl.slice(0, 100),
           reports, upiPayments,
           verifications: verifications.map((v) => ({ id: v.id, userId: v.userId, userName: v.userName, userEmail: v.userEmail, method: v.method, docType: v.docType, maskedId: v.maskedId, hasSelfie: Boolean(v.selfiePath), hasDoc: Boolean(v.docPath), status: v.status, reason: v.reason || '', ts: v.ts })),
-          users: users.map((u) => ({ id: u.id, name: u.name, age: u.age, email: u.email, gender: u.gender, freeChatsUsed: (u.messagedPeople || []).length, premiumActive: isPremiumActive(u), premiumPlan: u.premium?.plan || null, boostActive: isBoostActive(u) }))
+          users: users.map((u) => ({ id: u.id, name: u.name, age: u.age, email: u.email, gender: u.gender, freeChatsUsed: (u.messagedPeople || []).length, referralCount: u.referralCount || 0, premiumActive: isPremiumActive(u), premiumPlan: u.premium?.plan || null, boostActive: isBoostActive(u) }))
         });
       }
 
@@ -680,7 +760,7 @@ export default async function handler(req, res) {
     if (method === 'GET' && pathname === '/api/likes') {
       const allUsers = await sb.listUsers();
       const raw = getAllCandidates(user, allUsers).filter((p) => p.likesYou && !(user.blocked || []).includes(p.id) && !(user.matches || []).some((m) => m.id === p.id) && (user.swipes || {})[p.id] !== 'pass');
-      const plus = isPremiumActive(user);
+      const plus = hasPlusAccess(user);
       return sendJson(res, 200, { unlocked: plus, profiles: plus ? raw : raw.map((p) => ({ id: p.id, locked: true, name: 'Someone likes you', age: p.age, intent: p.intent, distanceKm: p.distanceKm, accent: p.accent, photos: [p.photos[0]] })), lockedToGender: getOppositeGender(user.gender) });
     }
 
@@ -753,7 +833,7 @@ export default async function handler(req, res) {
       const other = seed ? null : await sb.getUserById(peerId);
       const peer = seed ? { ...seed, isRealUser: false } : (other ? toPublicProfile(other, user) : null);
       if (!peer || peer.gender !== getOppositeGender(user.gender)) return sendJson(res, 404, { error: 'Match not found.' });
-      if (!isPremiumActive(user) && !getFreeUnlockedMatchIds(user).has(peerId)) {
+      if (!hasPlusAccess(user) && !getFreeUnlockedMatchIds(user).has(peerId)) {
         return sendJson(res, 402, { code: 'PAYWALL_MATCH_LIMIT', limit: FREE_MATCH_LIMIT, error: 'Upgrade to Ember Plus to view and message new matches.' });
       }
       const match = (user.matches || []).find((m) => m.id === peerId);
@@ -767,7 +847,7 @@ export default async function handler(req, res) {
         await sb.upsertUser(other);
       }
       await sb.upsertUser(user);
-      return sendJson(res, 200, { peer, messages: list, unlocked: isPremiumActive(user) || (user.messagedPeople || []).includes(peerId) || (user.messagedPeople || []).length < FREE_CHAT_LIMIT, user: sanitizeUser(user) });
+      return sendJson(res, 200, { peer, messages: list, unlocked: hasPlusAccess(user) || (user.messagedPeople || []).includes(peerId) || (user.messagedPeople || []).length < FREE_CHAT_LIMIT, user: sanitizeUser(user) });
     }
 
     if (msgMatch && method === 'POST') {
@@ -776,9 +856,9 @@ export default async function handler(req, res) {
       const other = seed ? null : await sb.getUserById(peerId);
       const peer = seed ? { ...seed, isRealUser: false } : (other ? toPublicProfile(other, user) : null);
       if (!peer || peer.gender !== getOppositeGender(user.gender)) return sendJson(res, 404, { error: 'Match not found.' });
-      if (!isPremiumActive(user) && !getFreeUnlockedMatchIds(user).has(peerId)) return sendJson(res, 402, { code: 'PAYWALL_MATCH_LIMIT', limit: FREE_MATCH_LIMIT, error: 'Upgrade to Ember Plus to reveal this match.' });
+      if (!hasPlusAccess(user) && !getFreeUnlockedMatchIds(user).has(peerId)) return sendJson(res, 402, { code: 'PAYWALL_MATCH_LIMIT', limit: FREE_MATCH_LIMIT, error: 'Upgrade to Ember Plus to reveal this match.' });
       const already = (user.messagedPeople || []).includes(peerId);
-      if (!isPremiumActive(user) && !already && (user.messagedPeople || []).length >= FREE_CHAT_LIMIT) {
+      if (!hasPlusAccess(user) && !already && (user.messagedPeople || []).length >= FREE_CHAT_LIMIT) {
         return sendJson(res, 402, { code: 'PAYWALL_LIMIT', limit: FREE_CHAT_LIMIT, error: 'Free limit reached (3/3 people). Upgrade to Ember Plus.' });
       }
       const body = await readBody(req);

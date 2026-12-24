@@ -51,6 +51,7 @@
   let kycStream = null;
   let kycSelfieDataUrl = '';
   let kycDocDataUrl = '';
+  let pendingRefCode = '';
 
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
@@ -434,13 +435,16 @@
 
     const quotaBtn = $('#matches-quota-btn');
     const lockedMatches = matchesList.filter((m) => m.matchLocked).length;
-    quotaBtn.classList.toggle('is-plus', plus);
-    quotaBtn.classList.toggle('at-limit', !plus && (used >= limit || lockedMatches > 0));
-    quotaBtn.textContent = plus
-      ? `${planLabel} · Unlimited`
-      : lockedMatches > 0
-        ? `${lockedMatches} locked · ${used}/${limit} chats`
-        : `${used} / ${limit} free chats`;
+    const betaFree = Boolean(currentUser.betaFree);
+    quotaBtn.classList.toggle('is-plus', plus || betaFree);
+    quotaBtn.classList.toggle('at-limit', !plus && !betaFree && (used >= limit || lockedMatches > 0));
+    quotaBtn.textContent = betaFree && !plus
+      ? 'Free Beta · Unlimited'
+      : plus
+        ? `${planLabel} · Unlimited`
+        : lockedMatches > 0
+          ? `${lockedMatches} locked · ${used}/${limit} chats`
+          : `${used} / ${limit} free chats`;
 
     const planTitle = $('#profile-plan-title');
     const planDesc = $('#profile-plan-desc');
@@ -1137,8 +1141,27 @@
     $('#me-bio').value = u.bio;
     renderProfileGallery();
     renderInterestsPicker();
+    syncInviteUi();
     syncKycUi();
     syncFiltersUi();
+  }
+
+  function syncInviteUi() {
+    if (!currentUser) return;
+    const code = currentUser.referralCode || '';
+    const count = currentUser.referralCount || 0;
+    const link = `${window.location.origin}/?ref=${encodeURIComponent(code)}`;
+    const badge = $('#invite-count-badge');
+    if (badge) badge.textContent = `${count} / 2`;
+    const fill = $('#invite-progress-fill');
+    if (fill) fill.style.width = `${Math.min(100, (count / 2) * 100)}%`;
+    const lbl = $('#invite-code-label');
+    if (lbl) lbl.textContent = `Invite link: ${link}`;
+    const wa = $('#whatsapp-invite-btn');
+    if (wa) {
+      const msg = `Come join me on Ember (verified dating & real chats, 18+). Sign up with my invite link for a bonus Boost: ${link}`;
+      wa.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
   }
 
   function syncKycUi() {
@@ -1280,11 +1303,50 @@
       try {
         const res = await api('/api/auth/signup', {
           method: 'POST',
-          body: JSON.stringify({ name: $('#signup-name').value.trim(), age: Number($('#signup-age').value), gender: signupGender, email: $('#signup-email').value.trim(), password: $('#signup-password').value })
+          body: JSON.stringify({
+            name: $('#signup-name').value.trim(),
+            age: Number($('#signup-age').value),
+            gender: signupGender,
+            email: $('#signup-email').value.trim(),
+            password: $('#signup-password').value,
+            refCode: pendingRefCode
+          })
         });
+        if (res.referralApplied) {
+          sessionStorage.removeItem('ember_ref_code');
+          pendingRefCode = '';
+        }
         setToken(res.token); currentUser = res.user; showAppShell(); await refreshAllData();
-        showToast(`Welcome! ${getGenderRuleText(currentUser.gender)}`);
+        showToast(res.referralApplied ? 'Welcome! Bonus Boost applied from invite link.' : `Welcome! ${getGenderRuleText(currentUser.gender)}`);
       } catch (err) { $('#auth-error').textContent = err.message; $('#auth-error').hidden = false; }
+    });
+
+    $('#open-waitlist-btn').addEventListener('click', () => {
+      const wf = $('#waitlist-form');
+      wf.hidden = !wf.hidden;
+    });
+    $('#waitlist-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/api/waitlist', {
+          method: 'POST',
+          body: JSON.stringify({ email: $('#wl-email').value.trim(), city: $('#wl-city').value.trim() })
+        });
+        const st = $('#wl-status');
+        st.textContent = res.message;
+        st.hidden = false;
+        showToast(res.message);
+      } catch (err) { showToast(err.message); }
+    });
+    $('#copy-invite-btn').addEventListener('click', async () => {
+      if (!currentUser?.referralCode) return;
+      const link = `${window.location.origin}/?ref=${encodeURIComponent(currentUser.referralCode)}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast('Invite link copied!');
+      } catch {
+        showToast(link);
+      }
     });
 
     $('#demo-male-btn').addEventListener('click', async () => {
@@ -1641,7 +1703,20 @@
 
   async function init() {
     bindEvents();
-    const stripeSession = new URLSearchParams(window.location.search).get('stripe_session');
+    const params = new URLSearchParams(window.location.search);
+    const urlRef = params.get('ref');
+    if (urlRef) {
+      pendingRefCode = urlRef.trim().toUpperCase().slice(0, 12);
+      sessionStorage.setItem('ember_ref_code', pendingRefCode);
+    } else {
+      pendingRefCode = sessionStorage.getItem('ember_ref_code') || '';
+    }
+    if (pendingRefCode) {
+      const rb = $('#auth-ref-banner');
+      rb.textContent = `Invite code ${pendingRefCode} applied — sign up for a bonus Boost!`;
+      rb.hidden = false;
+    }
+    const stripeSession = params.get('stripe_session');
     try {
       const me = await api('/api/me');
       currentUser = me.user;

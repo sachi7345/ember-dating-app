@@ -667,6 +667,36 @@ button {
   font-weight: 600;
 }
 
+.ref-banner {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(46, 229, 157, 0.14);
+  border: 1px solid rgba(46, 229, 157, 0.42);
+  color: #6ee7b7;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.invite-card {
+  border-color: rgba(46, 229, 157, 0.3);
+  background:
+    radial-gradient(circle at 100% 0%, rgba(46, 229, 157, 0.12), transparent 55%),
+    var(--bg-elevated);
+}
+
+.btn-whatsapp {
+  background: rgba(37, 211, 102, 0.2);
+  border: 1px solid rgba(37, 211, 102, 0.45);
+  color: #86efac;
+  text-decoration: none;
+}
+
+.btn-whatsapp:hover {
+  background: rgba(37, 211, 102, 0.3);
+  color: #fff;
+}
+
 /* Identity & Face Verification */
 .kyc-card {
   border-color: rgba(56, 189, 248, 0.3);

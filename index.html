@@ -3,7 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Ember is a modern dating and casual connection web app with opposite-gender matching, premium messaging plans, voice notes, photo sharing, and read receipts." />
+  <meta name="description" content="Ember is a modern dating and casual connection web app with opposite-gender matching, verified profiles, voice notes, photo sharing, and live chat." />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Ember" />
+  <meta property="og:title" content="Ember — Meet Someone Tonight" />
+  <meta property="og:description" content="Verified Indian profiles, voice notes, photo sharing, and real conversations. Adults 18+." />
+  <meta property="og:url" content="https://ember-dating-app-nine.vercel.app/" />
+  <meta property="og:image" content="https://ember-dating-app-nine.vercel.app/assets/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Ember — Meet Someone Tonight" />
+  <meta name="twitter:description" content="Verified Indian profiles, voice notes, photo sharing, and real conversations. Adults 18+." />
+  <meta name="twitter:image" content="https://ember-dating-app-nine.vercel.app/assets/og-card.png" />
   <title>Ember — Meet Someone Tonight</title>
   <meta name="theme-color" content="#ff4d6d" />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
@@ -41,6 +53,7 @@
       </div>
 
       <p id="auth-error" class="auth-error" role="alert" hidden></p>
+      <p id="auth-ref-banner" class="ref-banner" hidden></p>
 
       <!-- Login Form -->
       <form id="login-form" class="auth-form">
@@ -117,6 +130,21 @@
         <button type="button" class="btn btn-secondary" id="demo-male-btn">Demo as Male</button>
         <button type="button" class="btn btn-secondary" id="demo-female-btn">Demo as Female</button>
       </div>
+      <button type="button" class="link-btn" id="open-waitlist-btn" style="margin-top:10px;">City not live yet? Join the waitlist</button>
+      <form id="waitlist-form" class="auth-form" style="margin-top:10px;" hidden>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="wl-email">Email</label>
+            <input type="email" id="wl-email" placeholder="you@example.com" required />
+          </div>
+          <div class="field">
+            <label for="wl-city">City</label>
+            <input type="text" id="wl-city" placeholder="e.g. Bengaluru" maxlength="50" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-secondary btn-block">Join City Waitlist</button>
+        <p class="tiny-note" id="wl-status" style="margin:2px 0 0;" hidden></p>
+      </form>
       <p class="tiny-note" style="margin-top:10px;">
         Demo: <code>male@ember.demo</code> / <code>female@ember.demo</code> (<code>password123</code>) &middot;
         <a href="legal.html#terms" class="inline-link">Terms</a> &middot;
@@ -397,6 +425,26 @@
               <h2 id="my-profile-heading">You, 26</h2>
               <p id="my-profile-subheading">Downtown &middot; Male &middot; Sees Women</p>
               <p class="hero-email" id="my-profile-email"></p>
+            </div>
+          </div>
+
+          <div class="settings-card invite-card" id="profile-invite-card">
+            <div class="plan-card-top">
+              <div>
+                <h3 class="card-heading">Invite Friends &amp; Earn Free Plus</h3>
+                <p class="muted-text" id="invite-desc">Share your link: each friend gives +1 Boost, and 2 friends unlock <strong>7 days of Ember Plus free</strong>.</p>
+              </div>
+              <span class="plan-status-badge is-verified" id="invite-count-badge">0 / 2</span>
+            </div>
+            <div class="quota-meter">
+              <div class="quota-meter-track">
+                <div class="quota-meter-fill" id="invite-progress-fill" style="width:0%"></div>
+              </div>
+              <span class="quota-meter-label" id="invite-code-label">Your code: —</span>
+            </div>
+            <div class="field-actions">
+              <button type="button" class="btn btn-secondary" id="copy-invite-btn">Copy Invite Link</button>
+              <a class="btn btn-whatsapp" id="whatsapp-invite-btn" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
             </div>
           </div>
 

@@ -28,6 +28,11 @@
     .gate-card p { margin: 0 0 16px; color: var(--text-secondary); font-size: 0.86rem; }
     .row-actions { display: flex; gap: 6px; }
     .btn-xs { min-height: 32px; padding: 4px 10px; font-size: 0.74rem; }
+    .funnel-row { display: grid; grid-template-columns: 150px 1fr 60px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.85rem; }
+    .funnel-track { height: 12px; border-radius: 99px; background: var(--bg-card); overflow: hidden; border: 1px solid var(--border); }
+    .funnel-fill { height: 100%; border-radius: 99px; background: var(--accent-grad); }
+    .city-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .city-chip { padding: 6px 12px; border-radius: 99px; background: var(--bg-card); border: 1px solid var(--border-strong); font-size: 0.82rem; }
   </style>
 </head>
 <body>
@@ -58,6 +63,22 @@
     </div>
 
     <div class="metrics-grid" id="metrics-grid"></div>
+
+    <section class="panel">
+      <h2>Growth Funnel &amp; Top Cities</h2>
+      <div id="funnel-chart"></div>
+      <div id="city-chips" class="city-chips" style="margin-top:14px;"></div>
+    </section>
+
+    <section class="panel">
+      <h2>City Waitlist</h2>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Email</th><th>City</th></tr>
+        </thead>
+        <tbody id="waitlist-body"></tbody>
+      </table>
+    </section>
 
     <section class="panel">
       <h2>Identity &amp; Face Verification Queue (KYC)</h2>
@@ -136,8 +157,34 @@
           ['Open Reports', m.openReports],
           ['Pending UPI', m.pendingUpi || 0],
           ['Pending KYC', m.pendingKyc || 0],
+          ['Waitlist', m.waitlistCount || 0],
           ['Online Now', m.onlineNow]
         ].map(([label, val]) => `<div class="metric-card"><strong>${val}</strong><span>${label}</span></div>`).join('');
+
+        const f = data.funnel || {};
+        const base = Math.max(1, f.signups || 0);
+        $('#funnel-chart').innerHTML = [
+          ['Signups', f.signups || 0],
+          ['Uploaded Photo', f.withPhoto || 0],
+          ['First Swipe', f.firstSwipe || 0],
+          ['First Match', f.firstMatch || 0],
+          ['First Message', f.firstMessage || 0],
+          ['Referrals Converted', f.referralsConverted || 0]
+        ].map(([lbl, val]) => `
+          <div class="funnel-row">
+            <span>${esc(lbl)}</span>
+            <div class="funnel-track"><div class="funnel-fill" style="width:${Math.min(100, Math.round((val / base) * 100))}%"></div></div>
+            <strong style="text-align:right;">${val}</strong>
+          </div>
+        `).join('');
+
+        $('#city-chips').innerHTML = (data.topCities || []).map((c) => `<span class="city-chip"><strong>${esc(c.city)}</strong> &middot; ${c.count}</span>`).join('');
+
+        const wlBody = $('#waitlist-body');
+        const wlList = data.waitlist || [];
+        wlBody.innerHTML = wlList.length === 0
+          ? '<tr><td colspan="3" style="color:var(--text-muted);">No waitlist signups yet.</td></tr>'
+          : wlList.map((w) => `<tr><td>${new Date(w.ts).toLocaleString()}</td><td>${esc(w.email)}</td><td>${esc(w.city)}</td></tr>`).join('');
 
         const kycBody = $('#kyc-body');
         const kycList = data.verifications || [];
