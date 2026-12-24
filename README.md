@@ -16,6 +16,9 @@ Zero-dependency full-stack Node.js dating app (`server.mjs`) with persistent ato
   - Ember Plus (`INR ₹` & `USD $`): Monthly (`₹499` / `$14.99`), Quarterly (`₹1,199` / `$32.97`), Yearly (`₹2,999` / `$83.88`).
   - **UPI Payments (PhonePe, Paytm, GPay, BHIM)**: default INR payment option with real `phonepe://`, `paytmmp://`, `tez://upi/`, and `upi://` deep links, merchant UPI ID copy, and UTR verification queue in `/admin.html` (set `UPI_MERCHANT_VPA` and `UPI_MERCHANT_NAME` in `.env`).
   - Live **Stripe** & **Razorpay** adapters + HMAC-verified webhook endpoints (`/api/webhooks/stripe`, `/api/webhooks/razorpay`), with safe Demo Mode when keys are unset.
+- **Identity & Face Verification (KYC Queue)**:
+  - Users can verify via **Live Face Selfie** (browser webcam with oval guide or upload), **PAN Card** (format-validated and stored masked as `XXXXXX234F`), or **Government ID** (Driving Licence, Passport, Voter ID, Masked Aadhaar).
+  - Files are stored privately in `DATA_DIR/kyc_private/` (blocked from public HTTP), viewable only with `ADMIN_KEY` in `/admin.html`, and **automatically deleted after approval/rejection**. Approving grants the blue **Verified ✓** badge in real time over SSE.
 - **Moderation & Legal**:
   - Admin dashboard at `/admin.html` (default local `ADMIN_KEY`: `ember-admin-2026`) with metrics, safety reports queue, grant/revoke Plus, and user deletion.
   - Terms of Service & Privacy Policy at `/legal.html`.

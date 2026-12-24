@@ -78,7 +78,27 @@ ac.abort();
 
 // Admin protection check
 assert((await req('/api/admin/overview', { headers: { 'x-admin-key': 'bad' } })).status === 401, 'Admin key guard failed');
-assert((await req('/api/admin/overview', { headers: { 'x-admin-key': ADMIN_KEY } })).status === 200, 'Admin overview failed');
+
+// Identity / PAN KYC check: format validation, masking, private file auth, approve + raw purge
+const tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+const badPan = await req('/api/verification/submit', { method: 'POST', headers: mAuth, body: JSON.stringify({ method: 'pan', idNumber: 'BAD', docDataUrl: tinyPng }) });
+assert(badPan.status === 400, 'Invalid PAN must return 400');
+
+const kycSub = await req('/api/verification/submit', { method: 'POST', headers: mAuth, body: JSON.stringify({ method: 'pan', idNumber: 'ABCDE1234F', docDataUrl: tinyPng }) });
+assert(kycSub.status === 202 && kycSub.data.user.verification.maskedId === 'XXXXXX234F', 'PAN masking/submit failed');
+
+const adminOv = await req('/api/admin/overview', { headers: { 'x-admin-key': ADMIN_KEY } });
+assert(adminOv.status === 200, 'Admin overview failed');
+const kycRec = adminOv.data.verifications.find((v) => v.userId === mSign.data.user.id);
+assert(kycRec && kycRec.hasDoc && kycRec.maskedId === 'XXXXXX234F', 'KYC record missing in admin overview');
+assert((await fetch(`${BASE}/api/admin/kyc/${kycRec.id}/file/doc`)).status === 401, 'KYC file must reject unauthenticated access');
+assert((await fetch(`${BASE}/api/admin/kyc/${kycRec.id}/file/doc`, { headers: { 'x-admin-key': ADMIN_KEY } })).status === 200, 'Admin must view KYC file');
+
+const kycApp = await req(`/api/admin/kyc/${kycRec.id}/approve`, { method: 'POST', headers: { 'x-admin-key': ADMIN_KEY } });
+assert(kycApp.status === 200, 'KYC approve failed');
+assert((await fetch(`${BASE}/api/admin/kyc/${kycRec.id}/file/doc`, { headers: { 'x-admin-key': ADMIN_KEY } })).status === 404, 'Raw KYC file must be purged after approval');
+const meAfterKyc = await req('/api/me', { headers: mAuth });
+assert(meAfterKyc.data.user.verified === true, 'User should have verified=true after approval');
 
 // Cleanup
 assert((await req('/api/me', { method: 'DELETE', headers: mAuth })).status === 200, 'Cleanup male failed');
@@ -93,5 +113,6 @@ console.log(JSON.stringify({
   oppositeGenderEnforced: true,
   matchAndChatPaywalls402: true,
   sseLive200: true,
-  adminGuardVerified: true
+  adminGuardVerified: true,
+  kycMaskedAndPurgedVerified: true
 }, null, 2));

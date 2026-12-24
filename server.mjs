@@ -49,6 +49,7 @@ const UPI_MERCHANT_NAME = process.env.UPI_MERCHANT_NAME || 'Ember';
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
+const KYC_DIR = path.join(DATA_DIR, 'kyc_private');
 const STORAGE_DRIVER = (process.env.STORAGE_DRIVER || 'sqlite').toLowerCase();
 
 const PUBLIC_FILES = new Set([
@@ -64,6 +65,7 @@ const MAX_USER_PHOTOS = 4;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+fs.mkdirSync(KYC_DIR, { recursive: true });
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -297,7 +299,7 @@ function toPublicProfileFromUser(target, viewer) {
     distanceKm: dist !== null ? dist : 8,
     job: target.job || 'Ember Member',
     intent: target.intent || 'Casual fun',
-    verified: isPremiumActive(target),
+    verified: Boolean(target.verified),
     online: isUserOnline(target.id),
     boosted: isBoostActive(target),
     likesYou: Boolean(viewer && target.swipes && (target.swipes[viewer.id] === 'like' || target.swipes[viewer.id] === 'super')),
@@ -346,6 +348,8 @@ function sanitizeUser(user) {
     freeChatsUsed: (user.messagedPeople || []).length,
     freeChatLimit: FREE_CHAT_LIMIT,
     freeMatchLimit: FREE_MATCH_LIMIT,
+    verified: Boolean(user.verified),
+    verification: user.verification || { status: user.verified ? 'verified' : 'none', method: null, docType: null, maskedId: '', reason: '', submittedAt: 0 },
     boostUntil: isBoostActive(user) ? user.boostUntil : 0,
     freeBoostsLeft: user.freeBoostsLeft ?? 0,
     premium: {
@@ -613,6 +617,39 @@ function saveDataUrlUpload(dataUrl) {
   return { url: `uploads/${filename}`, mimeType, size: buf.length };
 }
 
+function savePrivateKycImage(dataUrl) {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+    throw new Error('UNSUPPORTED_MEDIA_TYPE');
+  }
+  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  if (!match) throw new Error('INVALID_DATA_URL');
+  const mimeType = match[1].toLowerCase();
+  const ext = EXT_FROM_MIME[mimeType];
+  if (!ext || !ext.match(/^\.(jpg|png|webp)$/)) throw new Error('UNSUPPORTED_MEDIA_TYPE');
+  const buf = Buffer.from(match[2], 'base64');
+  if (buf.length === 0 || buf.length > MAX_UPLOAD_BYTES) throw new Error('FILE_TOO_LARGE');
+  const filename = `kyc_${Date.now()}_${crypto.randomBytes(8).toString('hex')}${ext}`;
+  fs.writeFileSync(path.join(KYC_DIR, filename), buf);
+  return { filename, mimeType };
+}
+
+function purgeKycFiles(rec) {
+  for (const key of ['selfieFile', 'docFile']) {
+    if (rec && rec[key]) {
+      const fp = path.join(KYC_DIR, path.basename(rec[key]));
+      try { if (fs.existsSync(fp)) fs.unlinkSync(fp); } catch { /* ignore */ }
+      rec[key] = '';
+    }
+  }
+}
+
+function maskIdNumber(raw) {
+  const clean = String(raw || '').replace(/\s+/g, '').toUpperCase();
+  if (!clean) return '';
+  if (clean.length <= 4) return 'X'.repeat(clean.length);
+  return `${'X'.repeat(clean.length - 4)}${clean.slice(-4)}`;
+}
+
 function normalizeGender(val) {
   const v = String(val || '').toLowerCase();
   if (v === 'man' || v === 'male') return 'man';
@@ -759,10 +796,25 @@ async function handleApi(req, res, urlObj) {
             totalMessages,
             openReports: db.reports.filter((r) => r.status === 'open').length,
             pendingUpi: (db.upiPayments || []).filter((p) => p.status === 'pending').length,
+            pendingKyc: (db.verifications || []).filter((v) => v.status === 'pending').length,
             onlineNow: sseClients.size
           },
           reports: [...db.reports].sort((a, b) => b.ts - a.ts),
           upiPayments: [...(db.upiPayments || [])].sort((a, b) => b.ts - a.ts),
+          verifications: [...(db.verifications || [])].sort((a, b) => b.ts - a.ts).map((v) => ({
+            id: v.id,
+            userId: v.userId,
+            userName: v.userName,
+            userEmail: v.userEmail,
+            method: v.method,
+            docType: v.docType,
+            maskedId: v.maskedId,
+            hasSelfie: Boolean(v.selfieFile),
+            hasDoc: Boolean(v.docFile),
+            status: v.status,
+            reason: v.reason || '',
+            ts: v.ts
+          })),
           users: db.users.map((u) => ({
             id: u.id,
             name: u.name,
@@ -825,6 +877,59 @@ async function handleApi(req, res, urlObj) {
         if (!rec) return sendJson(res, 404, { error: 'UPI payment not found.' });
         rec.status = 'rejected';
         rec.reviewedAt = Date.now();
+        saveDb(db);
+        return sendJson(res, 200, { ok: true });
+      }
+
+      // Admin KYC file viewer (private, authenticated via x-admin-key)
+      const kycFileMatch = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/file\/(selfie|doc)$/);
+      if (kycFileMatch && method === 'GET') {
+        const rec = (db.verifications || []).find((v) => v.id === kycFileMatch[1]);
+        if (!rec) return sendJson(res, 404, { error: 'Verification not found.' });
+        const fn = kycFileMatch[2] === 'selfie' ? rec.selfieFile : rec.docFile;
+        if (!fn) return sendJson(res, 404, { error: 'File no longer stored (purged after review).' });
+        const full = path.join(KYC_DIR, path.basename(fn));
+        if (!fs.existsSync(full)) return sendJson(res, 404, { error: 'File missing.' });
+        applySecurityHeaders(res);
+        const ext = path.extname(full).toLowerCase();
+        const data = fs.readFileSync(full);
+        res.writeHead(200, { 'Content-Type': MIME[ext] || 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': data.length });
+        res.end(data);
+        return;
+      }
+
+      const kycApproveMatch = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/approve$/);
+      if (kycApproveMatch && method === 'POST') {
+        const rec = (db.verifications || []).find((v) => v.id === kycApproveMatch[1]);
+        if (!rec) return sendJson(res, 404, { error: 'Verification not found.' });
+        const u = db.users.find((x) => x.id === rec.userId);
+        if (!u) return sendJson(res, 404, { error: 'User not found.' });
+        rec.status = 'verified';
+        rec.reviewedAt = Date.now();
+        purgeKycFiles(rec); // data minimization: delete raw ID/selfie after manual approval
+        u.verified = true;
+        u.verification = { status: 'verified', method: rec.method, docType: rec.docType, maskedId: rec.maskedId, reason: '', submittedAt: rec.ts };
+        saveDb(db);
+        emitToUser(u.id, 'verification', sanitizeUser(u));
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const kycRejectMatch = pathname.match(/^\/api\/admin\/kyc\/([^/]+)\/reject$/);
+      if (kycRejectMatch && method === 'POST') {
+        const body = await readBody(req);
+        const rec = (db.verifications || []).find((v) => v.id === kycRejectMatch[1]);
+        if (!rec) return sendJson(res, 404, { error: 'Verification not found.' });
+        const reason = String(body.reason || 'Document or selfie was unclear. Please retry.').trim().slice(0, 180);
+        rec.status = 'rejected';
+        rec.reason = reason;
+        rec.reviewedAt = Date.now();
+        purgeKycFiles(rec);
+        const u = db.users.find((x) => x.id === rec.userId);
+        if (u) {
+          u.verified = false;
+          u.verification = { status: 'rejected', method: rec.method, docType: rec.docType, maskedId: rec.maskedId, reason, submittedAt: rec.ts };
+          emitToUser(u.id, 'verification', sanitizeUser(u));
+        }
         saveDb(db);
         return sendJson(res, 200, { ok: true });
       }
@@ -1049,6 +1154,80 @@ async function handleApi(req, res, urlObj) {
       const body = await readBody(req, 8 * 1024 * 1024);
       const saved = saveDataUrlUpload(body.dataUrl);
       return sendJson(res, 201, saved);
+    }
+
+    // Identity & Face Verification submission (private storage, masked ID)
+    if (method === 'GET' && pathname === '/api/verification/status') {
+      return sendJson(res, 200, {
+        verified: Boolean(user.verified),
+        verification: user.verification || { status: user.verified ? 'verified' : 'none', method: null, docType: null, maskedId: '', reason: '', submittedAt: 0 }
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/verification/submit') {
+      if (!checkRateLimit(`kyc:${user.id}`, 10, 60 * 1000)) {
+        return sendJson(res, 429, { error: 'Too many verification attempts. Please wait a minute.' });
+      }
+      const body = await readBody(req, 12 * 1024 * 1024);
+      const kycMethod = ['face', 'pan', 'govt_id'].includes(body.method) ? body.method : null;
+      if (!kycMethod) return sendJson(res, 400, { error: 'Choose Face Selfie, PAN Card, or Govt ID.' });
+
+      let docType = kycMethod === 'face' ? 'Live Selfie' : kycMethod === 'pan' ? 'PAN Card' : String(body.docType || 'Driving Licence').slice(0, 40);
+      let rawId = String(body.idNumber || '').replace(/\s+/g, '').toUpperCase();
+
+      if (kycMethod === 'pan') {
+        if (!/^[A-Z]{5}[0-9]{4}[A-Z]$/.test(rawId)) {
+          return sendJson(res, 400, { error: 'Enter a valid 10-character PAN format (e.g. ABCDE1234F).' });
+        }
+      }
+      if (kycMethod === 'face' && !body.selfieDataUrl) {
+        return sendJson(res, 400, { error: 'Please capture or upload a clear selfie.' });
+      }
+      if ((kycMethod === 'pan' || kycMethod === 'govt_id') && !body.docDataUrl) {
+        return sendJson(res, 400, { error: 'Please upload a clear photo of your ID.' });
+      }
+
+      const selfieSaved = body.selfieDataUrl ? savePrivateKycImage(body.selfieDataUrl) : null;
+      const docSaved = body.docDataUrl ? savePrivateKycImage(body.docDataUrl) : null;
+      const maskedId = maskIdNumber(rawId);
+
+      // Purge any earlier pending files for this user
+      if (!Array.isArray(db.verifications)) db.verifications = [];
+      for (const old of db.verifications) {
+        if (old.userId === user.id && old.status === 'pending') {
+          purgeKycFiles(old);
+          old.status = 'superseded';
+        }
+      }
+
+      const rec = {
+        id: `kyc_${crypto.randomBytes(6).toString('hex')}`,
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+        method: kycMethod,
+        docType,
+        maskedId,
+        selfieFile: selfieSaved ? selfieSaved.filename : '',
+        docFile: docSaved ? docSaved.filename : '',
+        status: 'pending',
+        reason: '',
+        ts: Date.now()
+      };
+      db.verifications.push(rec);
+      user.verification = {
+        status: 'pending',
+        method: kycMethod,
+        docType,
+        maskedId,
+        reason: '',
+        submittedAt: rec.ts
+      };
+      saveDb(db);
+      return sendJson(res, 202, {
+        message: 'Submitted for verification! Raw files stay private and are deleted after review.',
+        user: sanitizeUser(user)
+      });
     }
 
     // Discover

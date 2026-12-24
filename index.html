@@ -400,6 +400,19 @@
             </div>
           </div>
 
+          <div class="settings-card kyc-card" id="profile-kyc-card">
+            <div class="plan-card-top">
+              <div>
+                <h3 class="card-heading" id="kyc-card-title">Identity Verification</h3>
+                <p class="muted-text" id="kyc-card-desc">Verify with a live face selfie, PAN card, or Govt ID to earn the blue checkmark badge.</p>
+              </div>
+              <span class="plan-status-badge" id="kyc-status-badge">Unverified</span>
+            </div>
+            <div class="field-actions">
+              <button type="button" class="btn btn-secondary" id="open-kyc-btn">Verify Identity</button>
+            </div>
+          </div>
+
           <div class="settings-card plan-card" id="profile-plan-card">
             <div class="plan-card-top">
               <div>
@@ -761,6 +774,82 @@
 
       <div class="sheet-footer premium-footer">
         <button type="button" class="btn btn-primary btn-block" id="premium-subscribe-btn">Start Quarterly Plan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Identity & Face Verification Modal -->
+  <div id="kyc-modal" class="modal-backdrop match-backdrop" role="dialog" aria-modal="true" aria-labelledby="kyc-title" hidden>
+    <div class="sheet kyc-sheet">
+      <div class="sheet-header">
+        <h2 id="kyc-title">Verify Your Identity</h2>
+        <button type="button" class="icon-btn" data-close="kyc-modal" aria-label="Close verification modal">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="sheet-body">
+        <div class="segmented" role="tablist" aria-label="Verification method">
+          <button type="button" class="kyc-tab active" data-kyc-method="face" role="tab" aria-selected="true">Face Selfie</button>
+          <button type="button" class="kyc-tab" data-kyc-method="pan" role="tab" aria-selected="false">PAN Card</button>
+          <button type="button" class="kyc-tab" data-kyc-method="govt_id" role="tab" aria-selected="false">Govt ID</button>
+        </div>
+
+        <!-- Live Face Selfie Panel -->
+        <div id="kyc-face-panel" class="kyc-panel">
+          <div class="camera-stage" id="camera-stage">
+            <video id="kyc-video" autoplay playsinline muted hidden></video>
+            <img id="kyc-selfie-preview" class="kyc-preview-img" alt="Captured selfie preview" hidden />
+            <div class="face-oval" id="face-oval" aria-hidden="true" hidden></div>
+            <p class="camera-placeholder" id="camera-placeholder">Tap <strong>Start Camera</strong> to take a live selfie (or upload a clear face photo).</p>
+          </div>
+          <canvas id="kyc-canvas" hidden></canvas>
+          <div class="field-actions" style="justify-content:center;">
+            <button type="button" class="btn btn-secondary btn-sm" id="kyc-start-cam-btn">Start Camera</button>
+            <button type="button" class="btn btn-primary btn-sm" id="kyc-capture-btn" hidden>Capture Selfie</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="kyc-retake-btn" hidden>Retake</button>
+            <input type="file" id="kyc-selfie-file" accept="image/jpeg,image/png,image/webp" hidden />
+            <button type="button" class="btn btn-ghost btn-sm" id="kyc-upload-selfie-btn">Upload Photo</button>
+          </div>
+        </div>
+
+        <!-- PAN / Govt ID Panel -->
+        <div id="kyc-doc-panel" class="kyc-panel" hidden>
+          <div class="field" id="kyc-doctype-field" hidden>
+            <label for="kyc-doc-type">ID Document Type</label>
+            <select id="kyc-doc-type">
+              <option value="Driving Licence">Driving Licence</option>
+              <option value="Passport">Passport</option>
+              <option value="Voter ID">Voter ID</option>
+              <option value="Masked Aadhaar">Masked Aadhaar (hide first 8 digits)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="kyc-id-number" id="kyc-id-label">PAN Number (stored masked)</label>
+            <input type="text" id="kyc-id-number" placeholder="ABCDE1234F" maxlength="20" />
+          </div>
+          <p class="tiny-note" id="kyc-doc-hint" style="margin:0;">
+            PAN is validated locally and stored masked (e.g. <code>XXXXXX234F</code>). Full numbers are never saved.
+          </p>
+          <div class="doc-upload-box" id="kyc-doc-preview-box">
+            <img id="kyc-doc-preview" class="kyc-preview-img" alt="ID document preview" hidden />
+            <p class="camera-placeholder" id="kyc-doc-placeholder">Upload a clear front photo of your ID (JPG/PNG/WebP, max 5 MB).</p>
+          </div>
+          <input type="file" id="kyc-doc-file" accept="image/jpeg,image/png,image/webp" hidden />
+          <button type="button" class="btn btn-secondary btn-block" id="kyc-choose-doc-btn">Choose ID Photo</button>
+        </div>
+
+        <p class="tiny-note" style="margin:0;text-align:center;">
+          Files are stored in a private non-public folder for manual review and automatically deleted once approved or rejected.
+        </p>
+      </div>
+
+      <div class="sheet-footer">
+        <button type="button" class="btn btn-ghost" data-close="kyc-modal">Cancel</button>
+        <button type="button" class="btn btn-primary" id="kyc-submit-btn">Submit Verification</button>
       </div>
     </div>
   </div>

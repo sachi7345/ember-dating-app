@@ -60,6 +60,16 @@
     <div class="metrics-grid" id="metrics-grid"></div>
 
     <section class="panel">
+      <h2>Identity &amp; Face Verification Queue (KYC)</h2>
+      <table>
+        <thead>
+          <tr><th>Time</th><th>User</th><th>Method / Doc</th><th>Masked ID</th><th>Preview</th><th>Status</th><th>Action</th></tr>
+        </thead>
+        <tbody id="kyc-body"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
       <h2>Pending UPI Payments (PhonePe / Paytm / GPay)</h2>
       <table>
         <thead>
@@ -125,8 +135,64 @@
           ['Total Messages', m.totalMessages],
           ['Open Reports', m.openReports],
           ['Pending UPI', m.pendingUpi || 0],
+          ['Pending KYC', m.pendingKyc || 0],
           ['Online Now', m.onlineNow]
         ].map(([label, val]) => `<div class="metric-card"><strong>${val}</strong><span>${label}</span></div>`).join('');
+
+        const kycBody = $('#kyc-body');
+        const kycList = data.verifications || [];
+        kycBody.innerHTML = kycList.length === 0
+          ? '<tr><td colspan="7" style="color:var(--text-muted);">No verification submissions yet.</td></tr>'
+          : kycList.map((v) => `
+            <tr>
+              <td>${new Date(v.ts).toLocaleString()}</td>
+              <td>${esc(v.userName)} (${esc(v.userEmail)})</td>
+              <td>${esc(v.docType || v.method)}</td>
+              <td><code>${esc(v.maskedId || '—')}</code></td>
+              <td class="row-actions">
+                ${v.hasSelfie ? `<button class="btn btn-ghost btn-xs" data-kyc-view="${esc(v.id)}" data-kyc-kind="selfie">Selfie</button>` : ''}
+                ${v.hasDoc ? `<button class="btn btn-ghost btn-xs" data-kyc-view="${esc(v.id)}" data-kyc-kind="doc">ID Photo</button>` : ''}
+                ${!v.hasSelfie && !v.hasDoc ? '<span style="color:var(--text-muted);">Purged</span>' : ''}
+              </td>
+              <td><span class="pill ${v.status === 'verified' ? 'plus' : v.status === 'pending' ? 'open' : ''}">${esc(v.status)}</span></td>
+              <td class="row-actions">
+                ${v.status === 'pending'
+                  ? `<button class="btn btn-secondary btn-xs" data-kyc-approve="${esc(v.id)}">Approve</button>
+                     <button class="btn btn-ghost-danger btn-xs" data-kyc-reject="${esc(v.id)}">Reject</button>`
+                  : 'Reviewed'}
+              </td>
+            </tr>
+          `).join('');
+
+        kycBody.querySelectorAll('[data-kyc-view]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const res = await fetch(`/api/admin/kyc/${encodeURIComponent(btn.dataset.kycView)}/file/${btn.dataset.kycKind}`, {
+              headers: { 'x-admin-key': adminKey }
+            });
+            if (!res.ok) return alert('File unavailable or already purged.');
+            const blob = await res.blob();
+            const url = URL.createObjectURL(blob);
+            window.open(url, '_blank', 'noopener');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          });
+        });
+        kycBody.querySelectorAll('[data-kyc-approve]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            await adminApi(`/api/admin/kyc/${encodeURIComponent(btn.dataset.kycApprove)}/approve`, { method: 'POST' });
+            loadDashboard();
+          });
+        });
+        kycBody.querySelectorAll('[data-kyc-reject]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const reason = prompt('Reason for rejection:', 'Photo was blurry or unreadable. Please retry.');
+            if (reason === null) return;
+            await adminApi(`/api/admin/kyc/${encodeURIComponent(btn.dataset.kycReject)}/reject`, {
+              method: 'POST',
+              body: JSON.stringify({ reason })
+            });
+            loadDashboard();
+          });
+        });
 
         const uPieBody = $('#upi-body');
         const upiList = data.upiPayments || [];

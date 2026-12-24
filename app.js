@@ -45,6 +45,12 @@
   let recordStartTs = 0;
   let recordTimer = null;
 
+  // KYC / Face verification state
+  let kycMethod = 'face';
+  let kycStream = null;
+  let kycSelfieDataUrl = '';
+  let kycDocDataUrl = '';
+
   const $ = (sel) => document.querySelector(sel);
   const $$ = (sel) => Array.from(document.querySelectorAll(sel));
 
@@ -196,6 +202,14 @@
     sseSource.addEventListener('subscription', async (e) => {
       currentUser = JSON.parse(e.data);
       await refreshAllData();
+    });
+
+    sseSource.addEventListener('verification', async (e) => {
+      currentUser = JSON.parse(e.data);
+      syncProfileUi();
+      await refreshAllData();
+      if (currentUser.verified) showToast('Identity verified! Blue badge unlocked.');
+      else if (currentUser.verification?.status === 'rejected') showToast('Verification needs another try.');
     });
   }
 
@@ -582,7 +596,7 @@
         <div class="card-info">
           <div class="card-top-meta">${badges}</div>
           <div class="card-title-row">
-            <h2 class="card-name">${escapeHtml(profile.name)} <span class="card-age">${profile.age}</span></h2>
+            <h2 class="card-name">${escapeHtml(profile.name)} <span class="card-age">${profile.age}</span>${profile.verified ? '<span class="verified-badge" title="Verified identity" aria-label="Verified"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>' : ''}</h2>
             <button type="button" class="card-expand-btn" data-detail-id="${profile.id}" aria-label="View profile details">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="6 15 12 9 18 15"></polyline></svg>
             </button>
@@ -989,7 +1003,7 @@
       <div class="detail-scroll">
         <img class="detail-hero-img" src="${escapeHtml(p.photos[0])}" alt="${escapeHtml(p.name)}, ${p.age}" onerror="this.style.display='none'" />
         <div class="detail-body">
-          <h2>${escapeHtml(p.name)}, ${p.age}</h2>
+          <h2>${escapeHtml(p.name)}, ${p.age}${p.verified ? ' <span class="verified-badge" title="Verified identity" aria-label="Verified"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.2"><polyline points="20 6 9 17 4 12"></polyline></svg></span>' : ''}</h2>
           <p class="muted-text">${escapeHtml(p.job)} &middot; ${escapeHtml(p.city)} (${p.distanceKm} km away)</p>
           <p style="margin:0;line-height:1.55;">${escapeHtml(p.bio)}</p>
           <div class="detail-meta-grid">
@@ -1084,10 +1098,76 @@
     $('#me-bio').value = u.bio;
     renderProfileGallery();
     renderInterestsPicker();
+    syncKycUi();
     syncFiltersUi();
   }
 
+  function syncKycUi() {
+    if (!currentUser) return;
+    const v = currentUser.verification || { status: currentUser.verified ? 'verified' : 'none' };
+    const badge = $('#kyc-status-badge');
+    const desc = $('#kyc-card-desc');
+    const btn = $('#open-kyc-btn');
+    badge.classList.remove('is-verified', 'is-pending', 'is-rejected');
+    if (currentUser.verified || v.status === 'verified') {
+      badge.textContent = 'Verified ✓';
+      badge.classList.add('is-verified');
+      desc.textContent = `Verified via ${v.docType || v.method || 'ID'}${v.maskedId ? ` (${v.maskedId})` : ''}. Blue checkmark is visible on your profile.`;
+      btn.textContent = 'Re-verify';
+    } else if (v.status === 'pending') {
+      badge.textContent = 'Pending';
+      badge.classList.add('is-pending');
+      desc.textContent = `Your ${v.docType || v.method} submission is waiting for review. Raw files are private and auto-deleted afterward.`;
+      btn.textContent = 'Update Submission';
+    } else if (v.status === 'rejected') {
+      badge.textContent = 'Retry';
+      badge.classList.add('is-rejected');
+      desc.textContent = v.reason || 'Submission was unclear. Please retry with good lighting.';
+      btn.textContent = 'Retry Verification';
+    } else {
+      badge.textContent = 'Unverified';
+      desc.textContent = 'Verify with a live face selfie, PAN card, or Govt ID to earn the blue checkmark badge.';
+      btn.textContent = 'Verify Identity';
+    }
+  }
+
+  function stopKycCamera() {
+    if (kycStream) {
+      kycStream.getTracks().forEach((t) => t.stop());
+      kycStream = null;
+    }
+    const vid = $('#kyc-video');
+    if (vid) { vid.srcObject = null; vid.hidden = true; }
+    $('#face-oval').hidden = true;
+    $('#kyc-capture-btn').hidden = true;
+  }
+
+  function updateKycModalView() {
+    $$('.kyc-tab').forEach((t) => {
+      const active = t.dataset.kycMethod === kycMethod;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    const isFace = kycMethod === 'face';
+    $('#kyc-face-panel').hidden = !isFace;
+    $('#kyc-doc-panel').hidden = isFace;
+    if (!isFace) stopKycCamera();
+
+    if (kycMethod === 'pan') {
+      $('#kyc-doctype-field').hidden = true;
+      $('#kyc-id-label').textContent = 'PAN Number (stored masked)';
+      $('#kyc-id-number').placeholder = 'ABCDE1234F';
+      $('#kyc-doc-hint').innerHTML = 'Validated locally and stored masked (e.g. <code>XXXXXX234F</code>). Full PAN is never saved.';
+    } else if (kycMethod === 'govt_id') {
+      $('#kyc-doctype-field').hidden = false;
+      $('#kyc-id-label').textContent = 'Last 4 digits (optional, stored masked)';
+      $('#kyc-id-number').placeholder = 'e.g. 4821';
+      $('#kyc-doc-hint').textContent = 'For Aadhaar, mask the first 8 digits before uploading (per UIDAI guidance).';
+    }
+  }
+
   function closeModal(id) {
+    if (id === 'kyc-modal') stopKycCamera();
     const el = document.getElementById(id);
     if (el) el.hidden = true;
   }
@@ -1397,6 +1477,110 @@
       await api('/api/safety/block', { method: 'POST', body: JSON.stringify({ targetId: safetyTargetId }) });
       if (activeChatId === safetyTargetId) { $('#chat-panel').hidden = true; activeChatId = null; }
       closeModal('safety-modal'); await refreshAllData(); showToast('Blocked & reported to Admin queue');
+    });
+
+    $('#kyc-doc-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+      kycDocDataUrl = await fileToDataUrl(file);
+      $('#kyc-doc-preview').src = kycDocDataUrl;
+      $('#kyc-doc-preview').hidden = false;
+      $('#kyc-doc-placeholder').hidden = true;
+    });
+
+    $('#open-kyc-btn').addEventListener('click', () => {
+      kycSelfieDataUrl = ''; kycDocDataUrl = '';
+      $('#kyc-selfie-preview').hidden = true;
+      $('#kyc-retake-btn').hidden = true;
+      $('#camera-placeholder').hidden = false;
+      $('#kyc-start-cam-btn').hidden = false;
+      $('#kyc-doc-preview').hidden = true;
+      $('#kyc-doc-placeholder').hidden = false;
+      $('#kyc-id-number').value = '';
+      kycMethod = 'face';
+      updateKycModalView();
+      $('#kyc-modal').hidden = false;
+    });
+
+    $$('.kyc-tab').forEach((t) => t.addEventListener('click', () => {
+      kycMethod = t.dataset.kycMethod;
+      updateKycModalView();
+    }));
+
+    $('#kyc-start-cam-btn').addEventListener('click', async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return showToast('Camera unavailable. Use Upload Photo instead.');
+      try {
+        kycStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        const vid = $('#kyc-video');
+        vid.srcObject = kycStream;
+        vid.hidden = false;
+        $('#face-oval').hidden = false;
+        $('#camera-placeholder').hidden = true;
+        $('#kyc-selfie-preview').hidden = true;
+        $('#kyc-start-cam-btn').hidden = true;
+        $('#kyc-capture-btn').hidden = false;
+        $('#kyc-retake-btn').hidden = true;
+      } catch {
+        showToast('Camera permission denied. Use Upload Photo instead.');
+      }
+    });
+
+    $('#kyc-capture-btn').addEventListener('click', () => {
+      const vid = $('#kyc-video');
+      const canvas = $('#kyc-canvas');
+      canvas.width = vid.videoWidth || 640;
+      canvas.height = vid.videoHeight || 480;
+      const ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(vid, 0, 0, canvas.width, canvas.height);
+      kycSelfieDataUrl = canvas.toDataURL('image/jpeg', 0.86);
+      stopKycCamera();
+      $('#kyc-selfie-preview').src = kycSelfieDataUrl;
+      $('#kyc-selfie-preview').hidden = false;
+      $('#kyc-retake-btn').hidden = false;
+    });
+
+    $('#kyc-retake-btn').addEventListener('click', () => {
+      kycSelfieDataUrl = '';
+      $('#kyc-selfie-preview').hidden = true;
+      $('#kyc-retake-btn').hidden = true;
+      $('#kyc-start-cam-btn').hidden = false;
+      $('#camera-placeholder').hidden = false;
+    });
+
+    $('#kyc-upload-selfie-btn').addEventListener('click', () => $('#kyc-selfie-file').click());
+    $('#kyc-selfie-file').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+      stopKycCamera();
+      kycSelfieDataUrl = await fileToDataUrl(file);
+      $('#kyc-selfie-preview').src = kycSelfieDataUrl;
+      $('#kyc-selfie-preview').hidden = false;
+      $('#camera-placeholder').hidden = true;
+      $('#kyc-start-cam-btn').hidden = true;
+      $('#kyc-retake-btn').hidden = false;
+    });
+
+    $('#kyc-choose-doc-btn').addEventListener('click', () => $('#kyc-doc-file').click());
+
+    $('#kyc-submit-btn').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/verification/submit', {
+          method: 'POST',
+          body: JSON.stringify({
+            method: kycMethod,
+            docType: $('#kyc-doc-type').value,
+            idNumber: $('#kyc-id-number').value.trim(),
+            selfieDataUrl: kycMethod === 'face' ? kycSelfieDataUrl : '',
+            docDataUrl: kycMethod !== 'face' ? kycDocDataUrl : ''
+          })
+        });
+        currentUser = res.user;
+        closeModal('kyc-modal');
+        syncProfileUi();
+        showToast(res.message);
+      } catch (err) {
+        showToast(err.message);
+      }
     });
 
     $$('[data-close]').forEach((btn) => btn.addEventListener('click', () => closeModal(btn.dataset.close)));
