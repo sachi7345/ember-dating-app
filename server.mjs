@@ -1780,7 +1780,7 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, () => {
   console.log(`Ember running at http://localhost:${PORT} (env=${IS_PROD ? 'production' : 'development'}, storage=${storage.driver})`);
   console.log(`Healthcheck -> http://localhost:${PORT}/healthz`);
-  console.log(`Admin dashboard -> http://localhost:${PORT}/admin.html${IS_PROD ? '' : ' (dev ADMIN_KEY: ember-admin-2026)'}`);
+  console.log(`Admin dashboard -> http://localhost:${PORT}/admin.html`);
   console.log(`Gateways -> Stripe: ${STRIPE_SECRET_KEY ? 'LIVE' : 'Demo'} | Razorpay: ${RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET ? 'LIVE' : 'Demo'}`);
 });
 
