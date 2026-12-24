@@ -11,6 +11,6 @@
     "start": "node server.mjs",
     "start:prod": "node server.mjs",
     "test": "node scripts/smoke-test.mjs",
-    "check": "node --check server.mjs && node --check storage.mjs && node --check seed-profiles.mjs && node --check app.js && node --check sw.js"
+    "check": "node --check server.mjs && node --check storage.mjs && node --check notifications.mjs && node --check kyc-providers.mjs && node --check seed-profiles.mjs && node --check app.js && node --check sw.js"
   }
 }

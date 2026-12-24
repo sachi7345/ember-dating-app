@@ -6,6 +6,8 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { SEED_PROFILES } from './seed-profiles.mjs';
 import { createStorage } from './storage.mjs';
+import { getNotificationStatus, sendEmailOtp, sendSmsOtp } from './notifications.mjs';
+import { getKycProviderStatus, verifyPanWithCashfree } from './kyc-providers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -46,6 +48,8 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 const UPI_MERCHANT_VPA = process.env.UPI_MERCHANT_VPA || '';
 const UPI_MERCHANT_NAME = process.env.UPI_MERCHANT_NAME || 'Ember';
+const ENABLE_DEMO_MODE = (process.env.ENABLE_DEMO_MODE ?? (IS_PROD ? 'false' : 'true')).toLowerCase() !== 'false';
+const SHOW_SEED_PROFILES = (process.env.SHOW_SEED_PROFILES ?? 'true').toLowerCase() !== 'false';
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const UPLOAD_DIR = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, 'uploads'));
@@ -365,9 +369,11 @@ function getAllCandidates(viewer) {
   const realCandidates = db.users
     .filter((u) => u.id !== viewer.id && u.gender === targetGender && !(u.blocked || []).includes(viewer.id))
     .map((u) => toPublicProfileFromUser(u, viewer));
-  const seedCandidates = SEED_PROFILES
-    .filter((p) => p.gender === targetGender)
-    .map((p) => ({ ...p, isRealUser: false, boosted: false }));
+  const seedCandidates = SHOW_SEED_PROFILES
+    ? SEED_PROFILES
+        .filter((p) => p.gender === targetGender)
+        .map((p) => ({ ...p, isRealUser: false, boosted: false }))
+    : [];
   // Boosted profiles first, then real users, then seed profiles
   return [...realCandidates, ...seedCandidates].sort((a, b) => {
     if (a.boosted !== b.boosted) return a.boosted ? -1 : 1;
@@ -474,7 +480,9 @@ function getGatewayStatus() {
     upiConfigured: Boolean(UPI_MERCHANT_VPA),
     upiMerchantVpa: UPI_MERCHANT_VPA || null,
     upiMerchantName: UPI_MERCHANT_NAME,
-    demoAvailable: true
+    demoAvailable: ENABLE_DEMO_MODE,
+    ...getNotificationStatus(),
+    ...getKycProviderStatus()
   };
 }
 
@@ -998,8 +1006,11 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { token, user: sanitizeUser(user) });
     }
 
-    // Auth: Demo Login
+    // Auth: Demo Login (respects ENABLE_DEMO_MODE)
     if (method === 'POST' && pathname === '/api/auth/demo') {
+      if (!ENABLE_DEMO_MODE) {
+        return sendJson(res, 403, { error: 'Demo login is disabled in production.' });
+      }
       const body = await readBody(req);
       const gender = normalizeGender(body.gender) || 'man';
       const demoId = gender === 'man' ? 'u_demo_male' : 'u_demo_female';
@@ -1021,16 +1032,63 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { token, user: sanitizeUser(user) });
     }
 
-    // Auth: Password Reset Request & Confirm (local demo preview returns token)
+    // Auth: Password Reset Request & Confirm (sends via Resend when configured)
     if (method === 'POST' && pathname === '/api/auth/forgot') {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const user = db.users.find((u) => u.email === email);
-      if (!user) return sendJson(res, 200, { ok: true, message: 'If that account exists, a reset code was generated.' });
+      if (!user) return sendJson(res, 200, { ok: true, message: 'If that account exists, a reset code was sent.' });
       const code = crypto.randomBytes(3).toString('hex').toUpperCase();
       db.resetTokens[email] = { code, expiresAt: Date.now() + 15 * 60 * 1000 };
       saveDb(db);
-      return sendJson(res, 200, { ok: true, demoCode: code, message: 'Demo mode: use this code to reset your password.' });
+      const sent = await sendEmailOtp({ to: email, code, purpose: 'reset' });
+      return sendJson(res, 200, {
+        ok: true,
+        provider: sent.provider,
+        ...(sent.sent || IS_PROD ? {} : { demoCode: code }),
+        message: sent.sent ? 'Reset code emailed to you.' : (IS_PROD ? 'If configured, a reset code was sent.' : 'Demo mode: use this code to reset your password.')
+      });
+    }
+
+    // OTP send/verify (Email via Resend, Phone SMS via MSG91)
+    if (method === 'POST' && pathname === '/api/auth/otp/send') {
+      const body = await readBody(req);
+      const channel = body.channel === 'phone' ? 'phone' : 'email';
+      const target = String(body.target || '').trim().toLowerCase();
+      if (!target) return sendJson(res, 400, { error: `Enter a valid ${channel}.` });
+      const code = String(crypto.randomInt(100000, 999999));
+      db.resetTokens[`otp:${channel}:${target}`] = { code, expiresAt: Date.now() + 15 * 60 * 1000 };
+      saveDb(db);
+      const sent = channel === 'phone'
+        ? await sendSmsOtp({ phone: target, code })
+        : await sendEmailOtp({ to: target, code, purpose: 'verification' });
+      return sendJson(res, 200, {
+        ok: true,
+        channel,
+        provider: sent.provider,
+        ...(sent.sent || IS_PROD ? {} : { demoCode: code }),
+        message: sent.sent ? `OTP sent via ${sent.provider}.` : (IS_PROD ? 'OTP provider not configured.' : 'Demo OTP generated.')
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/otp/verify') {
+      const body = await readBody(req);
+      const channel = body.channel === 'phone' ? 'phone' : 'email';
+      const target = String(body.target || '').trim().toLowerCase();
+      const code = String(body.code || '').trim();
+      const key = `otp:${channel}:${target}`;
+      const rec = db.resetTokens[key];
+      if (!rec || rec.expiresAt < Date.now() || rec.code !== code) {
+        return sendJson(res, 400, { error: 'Invalid or expired OTP.' });
+      }
+      delete db.resetTokens[key];
+      const u = getAuthUser(req, urlObj);
+      if (u) {
+        if (channel === 'phone') { u.phoneVerified = true; u.phone = target; }
+        else u.emailVerified = true;
+      }
+      saveDb(db);
+      return sendJson(res, 200, { ok: true, verified: true, channel });
     }
 
     if (method === 'POST' && pathname === '/api/auth/reset') {
@@ -1190,6 +1248,41 @@ async function handleApi(req, res, urlObj) {
       const selfieSaved = body.selfieDataUrl ? savePrivateKycImage(body.selfieDataUrl) : null;
       const docSaved = body.docDataUrl ? savePrivateKycImage(body.docDataUrl) : null;
       const maskedId = maskIdNumber(rawId);
+
+      // Automated PAN verification via Cashfree when configured
+      if (kycMethod === 'pan') {
+        const autoResult = await verifyPanWithCashfree({ pan: rawId, name: user.name }).catch((err) => ({ provider: 'cashfree', valid: false, error: err.message }));
+        if (autoResult && autoResult.provider === 'cashfree') {
+          const rec = {
+            id: `kyc_${crypto.randomBytes(6).toString('hex')}`,
+            userId: user.id,
+            userName: user.name,
+            userEmail: user.email,
+            method: kycMethod,
+            docType: 'PAN Card (Cashfree)',
+            maskedId,
+            selfieFile: '',
+            docFile: '',
+            status: autoResult.valid ? 'verified' : 'rejected',
+            reason: autoResult.valid ? '' : (autoResult.error || `PAN status: ${autoResult.status}`),
+            ts: Date.now()
+          };
+          if (selfieSaved) purgeKycFiles({ selfieFile: selfieSaved.filename });
+          if (docSaved) purgeKycFiles({ docFile: docSaved.filename });
+          if (!Array.isArray(db.verifications)) db.verifications = [];
+          db.verifications.push(rec);
+          user.verified = Boolean(autoResult.valid);
+          user.verification = { status: rec.status, method: kycMethod, docType: rec.docType, maskedId, reason: rec.reason, submittedAt: rec.ts };
+          saveDb(db);
+          emitToUser(user.id, 'verification', sanitizeUser(user));
+          return sendJson(res, autoResult.valid ? 200 : 400, {
+            autoVerified: true,
+            valid: autoResult.valid,
+            message: autoResult.valid ? 'PAN verified automatically! Blue checkmark unlocked.' : rec.reason,
+            user: sanitizeUser(user)
+          });
+        }
+      }
 
       // Purge any earlier pending files for this user
       if (!Array.isArray(db.verifications)) db.verifications = [];
@@ -1736,7 +1829,16 @@ const server = http.createServer((req, res) => {
       uptimeSec: Math.round(process.uptime()),
       users: db.users.length,
       onlineNow: sseClients.size,
-      env: IS_PROD ? 'production' : 'development'
+      demoMode: ENABLE_DEMO_MODE,
+      env: IS_PROD ? 'production' : 'development',
+      integrations: {
+        emailOtp: getNotificationStatus().emailConfigured,
+        smsOtp: getNotificationStatus().smsConfigured,
+        autoKyc: getKycProviderStatus().cashfreeConfigured,
+        razorpay: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+        stripe: Boolean(STRIPE_SECRET_KEY),
+        directUpi: Boolean(UPI_MERCHANT_VPA)
+      }
     });
   }
 

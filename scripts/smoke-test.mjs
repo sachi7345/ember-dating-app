@@ -1,8 +1,23 @@
 // Automated pre-deploy smoke test for Ember.
 // Usage: node scripts/smoke-test.mjs (defaults to http://localhost:4173)
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+function readEnvKey(name) {
+  if (process.env[name]) return process.env[name];
+  const envFile = path.join(__dirname, '..', '.env');
+  if (!fs.existsSync(envFile)) return '';
+  for (const raw of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const m = raw.match(new RegExp(`^${name}=(.*)$`));
+    if (m) return m[1].trim();
+  }
+  return '';
+}
 
 const BASE = process.env.EMBER_TEST_URL || 'http://localhost:4173';
-const ADMIN_KEY = process.env.ADMIN_KEY || 'ember-admin-2026';
+const ADMIN_KEY = readEnvKey('ADMIN_KEY') || 'ember-admin-2026';
 
 function assert(cond, msg) {
   if (!cond) throw new Error(`SMOKE_FAIL: ${msg}`);
@@ -20,6 +35,7 @@ async function req(urlPath, opts = {}) {
 // 1. Healthcheck & security headers
 const health = await req('/healthz');
 assert(health.status === 200 && health.data.status === 'ok', 'Healthcheck failed');
+assert(health.data.integrations && typeof health.data.integrations.emailOtp === 'boolean', 'Missing integrations in healthz');
 assert(health.headers.get('x-content-type-options') === 'nosniff', 'Missing nosniff header');
 assert(health.headers.get('x-frame-options') === 'DENY', 'Missing X-Frame-Options');
 assert(Boolean(health.headers.get('content-security-policy')), 'Missing CSP header');
@@ -99,6 +115,12 @@ assert(kycApp.status === 200, 'KYC approve failed');
 assert((await fetch(`${BASE}/api/admin/kyc/${kycRec.id}/file/doc`, { headers: { 'x-admin-key': ADMIN_KEY } })).status === 404, 'Raw KYC file must be purged after approval');
 const meAfterKyc = await req('/api/me', { headers: mAuth });
 assert(meAfterKyc.data.user.verified === true, 'User should have verified=true after approval');
+
+// OTP send + verify check (email demo fallback when Resend key is unset)
+const otpSend = await req('/api/auth/otp/send', { method: 'POST', headers: mAuth, body: JSON.stringify({ channel: 'email', target: `sm_${ts}@local.test` }) });
+assert(otpSend.status === 200 && otpSend.data.demoCode, 'OTP send failed');
+const otpVerify = await req('/api/auth/otp/verify', { method: 'POST', headers: mAuth, body: JSON.stringify({ channel: 'email', target: `sm_${ts}@local.test`, code: otpSend.data.demoCode }) });
+assert(otpVerify.status === 200 && otpVerify.data.verified === true, 'OTP verify failed');
 
 // Cleanup
 assert((await req('/api/me', { method: 'DELETE', headers: mAuth })).status === 200, 'Cleanup male failed');

@@ -7,7 +7,7 @@ ENV UPLOAD_DIR=/app/uploads
 
 WORKDIR /app
 
-COPY package.json server.mjs storage.mjs seed-profiles.mjs ./
+COPY package.json server.mjs storage.mjs seed-profiles.mjs notifications.mjs kyc-providers.mjs ./
 COPY index.html admin.html legal.html styles.css app.js manifest.webmanifest sw.js robots.txt ./
 COPY assets ./assets
 

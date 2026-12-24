@@ -37,3 +37,21 @@ services:
         sync: false
       - key: UPI_MERCHANT_NAME
         value: Ember
+      - key: ENABLE_DEMO_MODE
+        value: "false"
+      - key: SHOW_SEED_PROFILES
+        value: "true"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: MSG91_AUTH_KEY
+        sync: false
+      - key: MSG91_TEMPLATE_ID
+        sync: false
+      - key: CASHFREE_CLIENT_ID
+        sync: false
+      - key: CASHFREE_CLIENT_SECRET
+        sync: false
+      - key: CASHFREE_ENV
+        value: sandbox
