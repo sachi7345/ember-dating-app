@@ -24,6 +24,7 @@
   let activeChatUnlocked = true;
 
   let sseSource = null;
+  let fallbackPollTimer = null;
   let typingHideTimer = null;
   let lastTypingSentTs = 0;
 
@@ -141,18 +142,56 @@
     );
   }
 
-  // Real-time SSE connection
+  // Real-time SSE connection with automatic polling fallback (for serverless Vercel)
+  function stopFallbackPolling() {
+    if (fallbackPollTimer) { clearInterval(fallbackPollTimer); fallbackPollTimer = null; }
+  }
+
+  function startFallbackPolling() {
+    if (fallbackPollTimer || !authToken) return;
+    fallbackPollTimer = setInterval(async () => {
+      if (!currentUser) return;
+      try {
+        if (activeChatId && !$('#chat-panel').hidden && activeView === 'matches') {
+          await loadChatThread(activeChatId, true);
+        } else if (activeView === 'matches') {
+          const m = await api('/api/matches');
+          matchesList = m.matches || [];
+          renderMatches();
+        }
+      } catch { /* ignore transient poll errors */ }
+    }, 3000);
+  }
+
   function disconnectSse() {
     if (sseSource) {
       sseSource.close();
       sseSource = null;
     }
+    stopFallbackPolling();
   }
 
   function connectSse() {
     disconnectSse();
     if (!authToken) return;
+    fetch(`/api/events?token=${encodeURIComponent(authToken)}`, { method: 'GET' })
+      .then((res) => {
+        if (res.status === 204 || res.headers.get('X-Ember-Realtime') === 'poll') {
+          startFallbackPolling();
+          return;
+        }
+        startEventSource();
+      })
+      .catch(() => startFallbackPolling());
+  }
+
+  function startEventSource() {
+    if (!authToken || sseSource) return;
     sseSource = new EventSource(`/api/events?token=${encodeURIComponent(authToken)}`);
+    sseSource.onerror = () => {
+      if (sseSource) { sseSource.close(); sseSource = null; }
+      startFallbackPolling();
+    };
 
     sseSource.addEventListener('message', async (e) => {
       const data = JSON.parse(e.data);
