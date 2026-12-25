@@ -48,6 +48,7 @@ const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || '';
 const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || '';
 const UPI_MERCHANT_VPA = process.env.UPI_MERCHANT_VPA || '';
 const UPI_MERCHANT_NAME = process.env.UPI_MERCHANT_NAME || 'Ember';
+const UPI_ONLY_MODE = (process.env.UPI_ONLY_MODE ?? 'false').toLowerCase() === 'true';
 const ENABLE_DEMO_MODE = (process.env.ENABLE_DEMO_MODE ?? (IS_PROD ? 'false' : 'true')).toLowerCase() !== 'false';
 const SHOW_SEED_PROFILES = (process.env.SHOW_SEED_PROFILES ?? 'true').toLowerCase() !== 'false';
 
@@ -472,11 +473,12 @@ function getMatchesPayload(user) {
 
 function getGatewayStatus() {
   return {
-    stripeConfigured: Boolean(STRIPE_SECRET_KEY),
-    stripeWebhookConfigured: Boolean(STRIPE_WEBHOOK_SECRET),
-    razorpayConfigured: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
-    razorpayWebhookConfigured: Boolean(RAZORPAY_WEBHOOK_SECRET),
-    razorpayKeyId: RAZORPAY_KEY_ID || null,
+    upiOnly: UPI_ONLY_MODE,
+    stripeConfigured: !UPI_ONLY_MODE && Boolean(STRIPE_SECRET_KEY),
+    stripeWebhookConfigured: !UPI_ONLY_MODE && Boolean(STRIPE_WEBHOOK_SECRET),
+    razorpayConfigured: !UPI_ONLY_MODE && Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+    razorpayWebhookConfigured: !UPI_ONLY_MODE && Boolean(RAZORPAY_WEBHOOK_SECRET),
+    razorpayKeyId: UPI_ONLY_MODE ? null : (RAZORPAY_KEY_ID || null),
     upiConfigured: Boolean(UPI_MERCHANT_VPA),
     upiMerchantVpa: UPI_MERCHANT_VPA || null,
     upiMerchantName: UPI_MERCHANT_NAME,
@@ -1607,6 +1609,9 @@ async function handleApi(req, res, urlObj) {
 
     // Billing
     if (method === 'POST' && pathname === '/api/billing/checkout') {
+      if (UPI_ONLY_MODE) {
+        return sendJson(res, 400, { code: 'PAYMENT_METHOD_DISABLED', error: 'Only UPI payments (PhonePe, Paytm, GPay, BHIM) are enabled right now.' });
+      }
       if (!checkRateLimit(`bill:${user.id}`, 15, 60 * 1000)) return sendJson(res, 429, { error: 'Too many checkout attempts.' });
       const body = await readBody(req);
       const currency = body.currency === 'USD' ? 'USD' : 'INR';
@@ -1835,9 +1840,10 @@ const server = http.createServer((req, res) => {
         emailOtp: getNotificationStatus().emailConfigured,
         smsOtp: getNotificationStatus().smsConfigured,
         autoKyc: getKycProviderStatus().cashfreeConfigured,
-        razorpay: Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
-        stripe: Boolean(STRIPE_SECRET_KEY),
-        directUpi: Boolean(UPI_MERCHANT_VPA)
+        razorpay: !UPI_ONLY_MODE && Boolean(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET),
+        stripe: !UPI_ONLY_MODE && Boolean(STRIPE_SECRET_KEY),
+        directUpi: Boolean(UPI_MERCHANT_VPA),
+        upiOnly: UPI_ONLY_MODE
       }
     });
   }

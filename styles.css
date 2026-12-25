@@ -595,6 +595,10 @@ button {
   color: #fde68a;
 }
 
+.gateway-row[hidden], .currency-toggle[hidden], .gateway-btn[hidden] {
+  display: none !important;
+}
+
 .upi-box {
   margin-top: 10px;
   padding: 12px;

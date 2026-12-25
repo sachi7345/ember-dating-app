@@ -360,7 +360,17 @@
       });
     });
 
+    const upiOnly = Boolean(gateways.upiOnly);
+    if (upiOnly) selectedGateway = 'upi';
+
+    const currToggle = $('.currency-toggle');
+    if (currToggle) currToggle.hidden = upiOnly;
+    const gwRow = $('.gateway-row');
+    if (gwRow) gwRow.hidden = upiOnly;
+
     $$('.gateway-btn').forEach((btn) => {
+      const disabled = upiOnly && btn.dataset.gateway !== 'upi';
+      btn.hidden = disabled;
       const active = btn.dataset.gateway === selectedGateway;
       btn.classList.toggle('active', active);
       btn.setAttribute('aria-checked', String(active));
@@ -383,7 +393,7 @@
     const noteEl = $('#gateway-note');
     if (selectedGateway === 'upi') {
       noteEl.innerHTML = gateways.upiConfigured
-        ? `Pay directly to <strong>${escapeHtml(gateways.upiMerchantVpa)}</strong> via ${appNames[selectedUpiApp]}. Submit your UTR to verify.`
+        ? `Pay directly to <strong>${escapeHtml(gateways.upiMerchantVpa)}</strong> via ${appNames[selectedUpiApp]} (also supports RuPay Credit Card on UPI). Submit your UTR to verify.`
         : `Supports <strong>PhonePe, Paytm, GPay &amp; BHIM</strong>. <code>UPI_MERCHANT_VPA</code> is not set — runs in Demo Mode with zero real charge.`;
     } else if (selectedGateway === 'stripe') {
       noteEl.innerHTML = gateways.stripeConfigured
@@ -486,9 +496,11 @@
   }
 
   async function openPremiumModal(reasonHtml) {
-    selectedCurrency = currentUser?.currency || 'INR';
+    await loadPlans(gateways.upiOnly ? 'INR' : (currentUser?.currency || 'INR'));
+    selectedCurrency = gateways.upiOnly ? 'INR' : (currentUser?.currency || 'INR');
+    if (gateways.upiOnly) selectedGateway = 'upi';
     selectedPlan = isPremiumActive() && currentUser.premium.plan ? currentUser.premium.plan : 'quarterly';
-    await loadPlans(selectedCurrency);
+    renderPlanOptions();
     const reasonEl = $('#premium-reason');
     if (reasonHtml) reasonEl.innerHTML = reasonHtml;
     else if (isPremiumActive()) reasonEl.innerHTML = `Your <strong>${escapeHtml(currentUser.premium.plan)}</strong> plan is active.`;

@@ -235,13 +235,19 @@ function sanitizeUser(u) {
   };
 }
 
+function isUpiOnlyMode() {
+  return envBool('UPI_ONLY_MODE', false);
+}
+
 function getGatewayStatus() {
+  const upiOnly = isUpiOnlyMode();
   return {
-    stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
-    stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET),
-    razorpayConfigured: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
-    razorpayWebhookConfigured: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET),
-    razorpayKeyId: process.env.RAZORPAY_KEY_ID || null,
+    upiOnly,
+    stripeConfigured: !upiOnly && Boolean(process.env.STRIPE_SECRET_KEY),
+    stripeWebhookConfigured: !upiOnly && Boolean(process.env.STRIPE_WEBHOOK_SECRET),
+    razorpayConfigured: !upiOnly && Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+    razorpayWebhookConfigured: !upiOnly && Boolean(process.env.RAZORPAY_WEBHOOK_SECRET),
+    razorpayKeyId: upiOnly ? null : (process.env.RAZORPAY_KEY_ID || null),
     upiConfigured: Boolean(process.env.UPI_MERCHANT_VPA),
     upiMerchantVpa: process.env.UPI_MERCHANT_VPA || null,
     upiMerchantName: process.env.UPI_MERCHANT_NAME || 'Ember',
@@ -344,9 +350,10 @@ export default async function handler(req, res) {
           emailOtp: getNotificationStatus().emailConfigured,
           smsOtp: getNotificationStatus().smsConfigured,
           autoKyc: getKycProviderStatus().cashfreeConfigured,
-          razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
-          stripe: Boolean(process.env.STRIPE_SECRET_KEY),
-          directUpi: Boolean(process.env.UPI_MERCHANT_VPA)
+          razorpay: !isUpiOnlyMode() && Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
+          stripe: !isUpiOnlyMode() && Boolean(process.env.STRIPE_SECRET_KEY),
+          directUpi: Boolean(process.env.UPI_MERCHANT_VPA),
+          upiOnly: isUpiOnlyMode()
         }
       });
     }
@@ -909,6 +916,9 @@ export default async function handler(req, res) {
     }
 
     if (method === 'POST' && pathname === '/api/billing/checkout') {
+      if (isUpiOnlyMode()) {
+        return sendJson(res, 400, { code: 'PAYMENT_METHOD_DISABLED', error: 'Only UPI payments (PhonePe, Paytm, GPay, BHIM) are enabled right now.' });
+      }
       const body = await readBody(req);
       const currency = body.currency === 'USD' ? 'USD' : 'INR';
       const plan = PLAN_CATALOG[currency].plans.find((p) => p.key === body.plan) || PLAN_CATALOG[currency].plans[1];
@@ -936,6 +946,9 @@ export default async function handler(req, res) {
     }
 
     if (method === 'POST' && pathname === '/api/billing/razorpay/verify') {
+      if (isUpiOnlyMode()) {
+        return sendJson(res, 400, { code: 'PAYMENT_METHOD_DISABLED', error: 'Razorpay is disabled right now.' });
+      }
       const secret = process.env.RAZORPAY_KEY_SECRET || '';
       const body = await readBody(req);
       const exp = crypto.createHmac('sha256', secret).update(`${body.razorpay_order_id}|${body.razorpay_payment_id}`).digest('hex');
@@ -950,6 +963,9 @@ export default async function handler(req, res) {
     }
 
     if (method === 'POST' && pathname === '/api/billing/stripe/confirm') {
+      if (isUpiOnlyMode()) {
+        return sendJson(res, 400, { code: 'PAYMENT_METHOD_DISABLED', error: 'Stripe is disabled right now.' });
+      }
       const secret = process.env.STRIPE_SECRET_KEY || '';
       if (!secret) return sendJson(res, 400, { error: 'Stripe is not configured.' });
       const body = await readBody(req);
