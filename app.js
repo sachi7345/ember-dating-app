@@ -1361,17 +1361,6 @@
       }
     });
 
-    $('#demo-male-btn').addEventListener('click', async () => {
-      const res = await api('/api/auth/demo', { method: 'POST', body: JSON.stringify({ gender: 'man' }) });
-      setToken(res.token); currentUser = res.user; showAppShell(); await refreshAllData();
-      showToast('Signed in as Rohan (Male · Women only)');
-    });
-    $('#demo-female-btn').addEventListener('click', async () => {
-      const res = await api('/api/auth/demo', { method: 'POST', body: JSON.stringify({ gender: 'woman' }) });
-      setToken(res.token); currentUser = res.user; showAppShell(); await refreshAllData();
-      showToast('Signed in as Priya (Female · Men only)');
-    });
-
     $('#btn-logout').addEventListener('click', async () => {
       await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
       setToken(''); currentUser = null; activeChatId = null; showAuthScreen();

@@ -442,7 +442,9 @@ export default async function handler(req, res) {
     }
 
     if (method === 'POST' && pathname === '/api/auth/demo') {
-      if (!envBool('ENABLE_DEMO_MODE', true)) return sendJson(res, 403, { error: 'Demo login is disabled in production.' });
+      if (!isAdmin(req) && !envBool('ENABLE_DEMO_MODE', false)) {
+        return sendJson(res, 403, { error: 'Demo login is restricted to admins.' });
+      }
       const body = await readBody(req);
       const gender = normalizeGender(body.gender) || 'man';
       const id = gender === 'man' ? 'u_demo_male' : 'u_demo_female';

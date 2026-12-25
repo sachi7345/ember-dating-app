@@ -1008,10 +1008,10 @@ async function handleApi(req, res, urlObj) {
       return sendJson(res, 200, { token, user: sanitizeUser(user) });
     }
 
-    // Auth: Demo Login (respects ENABLE_DEMO_MODE)
+    // Auth: Demo Login (restricted to admin key when ENABLE_DEMO_MODE=false)
     if (method === 'POST' && pathname === '/api/auth/demo') {
-      if (!ENABLE_DEMO_MODE) {
-        return sendJson(res, 403, { error: 'Demo login is disabled in production.' });
+      if (!isAdminAuthorized(req) && !ENABLE_DEMO_MODE) {
+        return sendJson(res, 403, { error: 'Demo login is restricted to admins.' });
       }
       const body = await readBody(req);
       const gender = normalizeGender(body.gender) || 'man';

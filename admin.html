@@ -65,6 +65,18 @@
     <div class="metrics-grid" id="metrics-grid"></div>
 
     <section class="panel">
+      <h2>Admin-Only Demo Accounts</h2>
+      <p class="muted-text" style="margin:0 0 12px;">
+        Public demo access is disabled for regular users. Only authenticated admins can launch or view demo sessions:
+        <br />Male: <code>male@ember.demo</code> &middot; Female: <code>female@ember.demo</code> &middot; Password: <code>password123</code>
+      </p>
+      <div class="row-actions">
+        <button type="button" class="btn btn-secondary btn-xs" id="admin-launch-male">Launch Male Demo</button>
+        <button type="button" class="btn btn-secondary btn-xs" id="admin-launch-female">Launch Female Demo</button>
+      </div>
+    </section>
+
+    <section class="panel">
       <h2>Growth Funnel &amp; Top Cities</h2>
       <div id="funnel-chart"></div>
       <div id="city-chips" class="city-chips" style="margin-top:14px;"></div>
@@ -350,6 +362,17 @@
       });
 
       $('#refresh-btn').addEventListener('click', () => loadDashboard().catch((e) => alert(e.message)));
+      async function launchDemo(gender) {
+        try {
+          const data = await adminApi('/api/auth/demo', { method: 'POST', body: JSON.stringify({ gender }) });
+          localStorage.setItem('ember_auth_token_v2', data.token);
+          window.open('/', '_blank', 'noopener');
+        } catch (err) {
+          alert(err.message);
+        }
+      }
+      $('#admin-launch-male').addEventListener('click', () => launchDemo('man'));
+      $('#admin-launch-female').addEventListener('click', () => launchDemo('woman'));
       $('#signout-btn').addEventListener('click', () => {
         sessionStorage.removeItem(KEY_STORE);
         adminKey = '';
